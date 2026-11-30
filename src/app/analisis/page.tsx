@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { traerTodo } from "@/lib/xlsxTabla";
 import { obtenerIdsAnulados } from "@/lib/anulacion";
 import { rankingUnidades, type FilaRanking, type UnidadCaso } from "@/lib/rankingUnidades";
+import FormularioFiltros from "@/components/panel/FormularioFiltros";
 
 export const dynamic = "force-dynamic";
 
@@ -226,7 +227,7 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Sea
         </div>
       )}
 
-      <form className="card p-4 flex flex-wrap gap-3 items-end" method="get">
+      <FormularioFiltros ruta="/analisis" className="card p-4 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[160px]">
           <label className="label">Período de rentabilidad</label>
           <input type="month" name="periodo" defaultValue={mes} className="input" />
@@ -283,7 +284,7 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Sea
             Quitar filtros
           </Link>
         )}
-      </form>
+      </FormularioFiltros>
 
       <section className="card p-4">
         <h2 className="font-heading font-semibold text-slate-800 mb-1">Rentabilidad — evolución de 12 meses</h2>

@@ -36,7 +36,7 @@ export default function FormularioFiltros({
     >
       {children}
       {pendiente && (
-        <span role="status" className="text-sm text-slate-500 self-center">
+        <span role="status" className="text-sm text-slate-500 self-center col-span-2 sm:col-span-1">
           Actualizando…
         </span>
       )}

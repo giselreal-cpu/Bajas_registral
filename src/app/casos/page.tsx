@@ -6,16 +6,19 @@ import { estadoBadgeClass } from "@/lib/estadoBadge";
 import { avanceCaso } from "@/lib/avanceCaso";
 import AvanceBar from "@/components/AvanceBar";
 import { SIN_DESARMADERO } from "@/lib/desarmaderoFiltro";
+import FormularioFiltros from "@/components/panel/FormularioFiltros";
 
 export const dynamic = "force-dynamic";
 
+// Solo las columnas que el listado muestra (antes `*` de cada tabla: cientos de
+// casos con todos sus datos, tokens y observaciones, duplicados en el HTML).
 const CASO_SELECT = `
-  *,
-  aseguradora:aseguradoras(*),
-  asegurado:asegurados(*),
-  vehiculo:vehiculos!inner(*),
-  responsable:usuarios!responsable_id(*),
-  tipo_baja:tipos_baja(*),
+  id, numero_caso, numero_siniestro, estado, anulado, anulado_motivo, fecha_ingreso,
+  aseguradora:aseguradoras(nombre),
+  asegurado:asegurados(nombre),
+  vehiculo:vehiculos!inner(dominio, marca, modelo),
+  responsable:usuarios!responsable_id(nombre),
+  tipo_baja:tipos_baja(nombre),
   desarmadero:desarmaderos(nombre)
 `;
 
@@ -120,7 +123,10 @@ export default async function CasosPage({
         )}
       </div>
 
-      <form className="card p-4 mb-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end" method="get">
+      <FormularioFiltros
+        ruta="/casos"
+        className="card p-4 mb-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end"
+      >
         <div className="col-span-2 sm:flex-1 sm:min-w-[140px]">
           <label className="label">N° de siniestro</label>
           <input
@@ -233,7 +239,7 @@ export default async function CasosPage({
         <button className="btn-secondary col-span-2 sm:col-span-1" type="submit">
           Filtrar
         </button>
-      </form>
+      </FormularioFiltros>
 
       {error && (
         <div className="card p-4 text-sm text-red-600">
