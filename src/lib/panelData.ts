@@ -147,6 +147,22 @@ async function traerTodo<T>(
   return todo;
 }
 
+// Consulta por lista de ids en lotes y en paralelo: con cientos de casos, un
+// único `.in("caso_id", [...])` arma una dirección tan larga que el servidor
+// la rechaza (y el Panel dejaría de cargar al crecer la cartera).
+export const IDS_POR_LOTE = 150;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function porLotes<T = any>(
+  ids: string[],
+  consulta: (lote: string[]) => PromiseLike<{ data: T[] | null }>
+): Promise<{ data: T[] }> {
+  if (ids.length === 0) return { data: [] };
+  const lotes: string[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_LOTE) lotes.push(ids.slice(i, i + IDS_POR_LOTE));
+  const respuestas = await Promise.all(lotes.map((lote) => consulta(lote)));
+  return { data: respuestas.flatMap((r) => r.data ?? []) };
+}
+
 export async function obtenerDatosPanel(filtros: PanelFiltros) {
   const supabase = createClient();
 
@@ -240,8 +256,9 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   const [
     { data: casosTodos, error: errorCasos },
     { data: vencimientosTodos, error: errorVenc },
-    movimientos,
-    cambiosHistorial,
+    { data: ultimosMovimientos, error: errorVistaMovimientos },
+    idsAnulados,
+    { data: enviosCompletados },
     { data: casosCerradosConFechas, error: errorCerrados },
     { data: eventosPresentacion, error: errorPresentacion },
     { data: contactosExistentes, error: errorContactos },
@@ -253,12 +270,15 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   ] = await Promise.all([
     casosQuery,
     vencimientosQuery,
-    traerTodo((d, h) =>
-      supabase.from("bitacora").select("caso_id, created_at, fecha_inicio, fecha_fin").order("id").range(d, h)
-    ),
-    traerTodo((d, h) =>
-      supabase.from("historial_cambios").select("caso_id, created_at").order("id").range(d, h)
-    ),
+    // Una fila por caso con su último movimiento (migración 0079). Si la
+    // migración todavía no se aplicó, más abajo se cae al método anterior.
+    supabase.from("vista_ultimo_movimiento_caso").select("caso_id, ultimo_movimiento_ts, ultimo_movimiento_fecha"),
+    // Los casos anulados no cuentan como casos en curso (ni sus vencimientos).
+    obtenerIdsAnulados(supabase as unknown as SupabaseClient),
+    // Envíos de documentación a la compañía ya completados (para los 04C que
+    // solo esperan el cierre): una consulta global y liviana, en vez de una
+    // por lote de casos.
+    supabase.from("bitacora").select("caso_id").eq("tipo_evento", "Envío de documentación Cía").eq("completado", true),
     casosCerradosQuery,
     supabase
       .from("bitacora")
@@ -273,8 +293,6 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
     supabase.from("desarmaderos").select("id, nombre").order("nombre")
   ]);
 
-  // Los casos anulados no cuentan como casos en curso (ni sus vencimientos).
-  const idsAnulados = await obtenerIdsAnulados(supabase as unknown as SupabaseClient);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const casos: any[] = (casosTodos ?? []).filter((c) => !idsAnulados.has(c.id));
   const vencimientos = ((vencimientosTodos ?? []) as { caso_id: string }[]).filter((v) => !idsAnulados.has(v.caso_id));
@@ -313,13 +331,30 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
       ultimoMovimientoPorCaso.set(casoId, fecha);
     }
   };
-  for (const m of movimientos ?? []) {
-    registrarMovimiento(m.caso_id, m.created_at);
-    registrarMovimiento(m.caso_id, m.fecha_inicio);
-    registrarMovimiento(m.caso_id, m.fecha_fin);
-  }
-  for (const h of cambiosHistorial ?? []) {
-    registrarMovimiento(h.caso_id, h.created_at);
+  if (!errorVistaMovimientos) {
+    for (const m of (ultimosMovimientos ?? []) as {
+      caso_id: string;
+      ultimo_movimiento_ts: string | null;
+      ultimo_movimiento_fecha: string | null;
+    }[]) {
+      registrarMovimiento(m.caso_id, m.ultimo_movimiento_ts);
+      registrarMovimiento(m.caso_id, m.ultimo_movimiento_fecha);
+    }
+  } else {
+    // Sin la migración 0079: método anterior (lento, trae toda la bitácora y
+    // todo el historial en páginas de a 1000).
+    const [movimientos, cambiosHistorial] = await Promise.all([
+      traerTodo((d, h) =>
+        supabase.from("bitacora").select("caso_id, created_at, fecha_inicio, fecha_fin").order("id").range(d, h)
+      ),
+      traerTodo((d, h) => supabase.from("historial_cambios").select("caso_id, created_at").order("id").range(d, h))
+    ]);
+    for (const m of movimientos) {
+      registrarMovimiento(m.caso_id, m.created_at);
+      registrarMovimiento(m.caso_id, m.fecha_inicio);
+      registrarMovimiento(m.caso_id, m.fecha_fin);
+    }
+    for (const h of cambiosHistorial) registrarMovimiento(h.caso_id, h.created_at);
   }
 
   // Casos 04C abiertos que ya tienen completado el "Envío de documentación
@@ -327,19 +362,13 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   // compactación). No piden atención y, para el gestor, su trabajo terminó
   // (pasan a la lista de los listos para pagarle).
   const id04C = (tiposBaja ?? []).find((t) => t.nombre === "04C")?.id;
-  const abiertos04c = ((casos as (CasoResumen & { tipo_baja_id?: string | null })[] | null) ?? [])
-    .filter((c) => id04C && c.tipo_baja_id === id04C && c.estado !== "cerrado")
-    .map((c) => c.id);
+  const abiertos04c = new Set(
+    ((casos as (CasoResumen & { tipo_baja_id?: string | null })[] | null) ?? [])
+      .filter((c) => id04C && c.tipo_baja_id === id04C && c.estado !== "cerrado")
+      .map((c) => c.id)
+  );
   const envio04c = new Set<string>();
-  if (abiertos04c.length > 0) {
-    const { data: envios } = await supabase
-      .from("bitacora")
-      .select("caso_id")
-      .eq("tipo_evento", "Envío de documentación Cía")
-      .eq("completado", true)
-      .in("caso_id", abiertos04c);
-    for (const e of envios ?? []) envio04c.add(e.caso_id);
-  }
+  for (const e of enviosCompletados ?? []) if (abiertos04c.has(e.caso_id)) envio04c.add(e.caso_id);
 
   const casosSinMovimiento = ((casos as CasoResumen[] | null) ?? [])
     .filter((c) => c.estado !== "cerrado" && !envio04c.has(c.id))
@@ -437,70 +466,111 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
     v.cerrados.map((c) => c.id)
   );
 
+  // Con filtro por responsable o desarmadero, las facturas pendientes y los
+  // gastos sin aprobar se limitan a esos casos; sin filtro, son de toda la
+  // cartera (una sola consulta, sin lista de ids).
+  const limitadoAEsosCasos = !!(filtros.responsable_id || filtros.desarmadero_id);
+  const sinCasosDelResponsable = limitadoAEsosCasos && casoIds.length === 0;
+
+  // Segunda y última tanda de consultas: todas juntas y en paralelo (antes eran
+  // tres pasos en cadena). Las listas de ids van en lotes para que la dirección
+  // del pedido no crezca con la cartera.
   const [
     { data: facturasCerrados },
     { data: movimientosCerrados },
     { data: facturasPendientes },
     { data: eventosSinCompletar },
     { data: honorariosGestoria },
-    { data: encuestas }
+    { data: encuestas },
+    { data: rudacRaw },
+    { data: facturasPendientesRaw },
+    { data: movimientosSinAprobar }
   ] = await Promise.all([
-    casoIdsCerrados.length > 0
-      ? supabase
-          .from("facturas")
-          .select(
-            "caso_id, tipo_receptor, monto_total, cobros(monto, anulado, moneda), notas_credito(monto, anulado)"
-          )
-          .in("caso_id", casoIdsCerrados)
-      : Promise.resolve({ data: [] as any[] }),
-    casoIdsCerrados.length > 0
-      ? supabase
-          .from("movimientos_caso")
-          .select("caso_id, monto, pagado, moneda, concepto:conceptos_movimiento(tipo)")
-          .eq("aprobado", true)
-          .eq("anulado", false)
-          .in("caso_id", casoIdsCerrados)
-      : Promise.resolve({ data: [] as any[] }),
-    casoIds.length > 0
-      ? supabase
-          .from("facturas")
-          .select(
-            "id, numero_factura, caso_id, tipo_receptor, monto_total, estado, caso:casos(numero_siniestro)"
-          )
-          .in("caso_id", casoIds)
-          .neq("estado", "cobrado_total")
-          .order("fecha_emision", { ascending: false })
-          .limit(8)
-      : Promise.resolve({ data: [] as any[] }),
-    casoIds.length > 0
-      ? supabase
-          .from("bitacora")
-          .select(
-            "tipo_evento, caso_id, caso:casos(numero_siniestro, estado, vehiculo:vehiculos(dominio))"
-          )
-          .eq("completado", false)
-          .in("caso_id", casoIds)
-      : Promise.resolve({ data: [] as any[] }),
-    casoIdsCerradosConGestor.length > 0
-      ? supabase
-          .from("movimientos_caso")
-          .select("caso_id, pagado, concepto:conceptos_movimiento(nombre)")
-          .eq("aprobado", true)
-          .eq("anulado", false)
-          .in("caso_id", casoIdsCerradosConGestor)
-      : Promise.resolve({ data: [] as any[] }),
-    casoIds.length > 0
-      ? supabase
-          .from("encuestas_satisfaccion")
-          .select(
-            `
-            id, token, calificacion_contacto, calificacion_traslado, calificacion_gestoria,
-            comentario, respondida, recordatorio_enviado, ultimo_contacto_at, created_at,
-            caso:casos(id, numero_siniestro, vehiculo:vehiculos(dominio), asegurado:asegurados(nombre, telefono))
+    porLotes<any>(casoIdsCerrados, (lote) =>
+      supabase
+        .from("facturas")
+        .select("caso_id, tipo_receptor, monto_total, cobros(monto, anulado, moneda), notas_credito(monto, anulado)")
+        .in("caso_id", lote)
+    ),
+    porLotes<any>(casoIdsCerrados, (lote) =>
+      supabase
+        .from("movimientos_caso")
+        .select("caso_id, monto, pagado, moneda, concepto:conceptos_movimiento(tipo)")
+        .eq("aprobado", true)
+        .eq("anulado", false)
+        .in("caso_id", lote)
+    ),
+    porLotes<any>(casoIds, (lote) =>
+      supabase
+        .from("facturas")
+        .select("id, numero_factura, caso_id, tipo_receptor, monto_total, estado, fecha_emision, caso:casos(numero_siniestro)")
+        .in("caso_id", lote)
+        .neq("estado", "cobrado_total")
+        .order("fecha_emision", { ascending: false })
+        .limit(8)
+    ).then(({ data }) => ({
+      // Cada lote trae sus 8 más nuevas: se juntan y quedan las 8 más nuevas en total.
+      data: [...data].sort((a, b) => String(b.fecha_emision ?? "").localeCompare(String(a.fecha_emision ?? ""))).slice(0, 8)
+    })),
+    porLotes<any>(casoIds, (lote) =>
+      supabase
+        .from("bitacora")
+        .select("tipo_evento, caso_id, caso:casos(numero_siniestro, estado, vehiculo:vehiculos(dominio))")
+        .eq("completado", false)
+        .in("caso_id", lote)
+    ),
+    porLotes<any>(casoIdsCerradosConGestor, (lote) =>
+      supabase
+        .from("movimientos_caso")
+        .select("caso_id, pagado, concepto:conceptos_movimiento(nombre)")
+        .eq("aprobado", true)
+        .eq("anulado", false)
+        .in("caso_id", lote)
+    ),
+    porLotes<any>(casoIds, (lote) =>
+      supabase
+        .from("encuestas_satisfaccion")
+        .select(
           `
+          id, token, calificacion_contacto, calificacion_traslado, calificacion_gestoria,
+          comentario, respondida, recordatorio_enviado, ultimo_contacto_at, created_at,
+          caso:casos(id, numero_siniestro, vehiculo:vehiculos(dominio), asegurado:asegurados(nombre, telefono))
+        `
+        )
+        .in("caso_id", lote)
+    ),
+    // Bajas 04 Digital con "Carga en RUDAC (desarmadero)" cargado y sin completar.
+    porLotes<any>(casoIds, (lote) =>
+      supabase
+        .from("bitacora")
+        .select("caso_id, fecha_inicio, created_at")
+        .eq("tipo_evento", EVENTO_CARGA_RUDAC)
+        .eq("completado", false)
+        .in("caso_id", lote)
+    ),
+    // A cobrar (toda la cartera, o los casos filtrados).
+    sinCasosDelResponsable
+      ? Promise.resolve({ data: [] as any[] })
+      : limitadoAEsosCasos
+        ? porLotes<any>(casoIds, (lote) =>
+            supabase
+              .from("facturas")
+              .select("caso_id, monto_total, cobros(monto, anulado), notas_credito(monto, anulado)")
+              .neq("estado", "cobrado_total")
+              .in("caso_id", lote)
           )
-          .in("caso_id", casoIds)
-      : Promise.resolve({ data: [] as any[] })
+        : supabase
+            .from("facturas")
+            .select("caso_id, monto_total, cobros(monto, anulado), notas_credito(monto, anulado)")
+            .neq("estado", "cobrado_total"),
+    // Gastos de campo sin aprobar.
+    sinCasosDelResponsable
+      ? Promise.resolve({ data: [] as any[] })
+      : limitadoAEsosCasos
+        ? porLotes<any>(casoIds, (lote) =>
+            supabase.from("movimientos_caso").select("id, monto").eq("aprobado", false).eq("anulado", false).in("caso_id", lote)
+          )
+        : supabase.from("movimientos_caso").select("id, monto").eq("aprobado", false).eq("anulado", false)
   ]);
 
   const casosGestoriaPagada = new Set<string>();
@@ -542,15 +612,6 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   // Bajas 04 Digital con el evento "Carga en RUDAC (desarmadero)" cargado y sin
   // completar: la documentación ya está en manos del desarmadero y falta que
   // la cargue en el sistema RUDAC. Se cuentan los días hábiles desde el aviso.
-  const { data: rudacRaw } =
-    casoIds.length > 0
-      ? await supabase
-          .from("bitacora")
-          .select("caso_id, fecha_inicio, created_at")
-          .eq("tipo_evento", EVENTO_CARGA_RUDAC)
-          .eq("completado", false)
-          .in("caso_id", casoIds)
-      : { data: [] as { caso_id: string; fecha_inicio: string | null; created_at: string }[] };
   const casoPorId = new Map((casos as CasoResumen[]).map((c) => [c.id, c]));
   const nombreDesarmadero = new Map((desarmaderos ?? []).map((d) => [d.id, d.nombre as string]));
   const pendientesRudac: PendienteRudacRow[] = (rudacRaw ?? [])
@@ -688,22 +749,8 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   // rediseñado — A cobrar = todas las facturas sin cobrar del todo, sean
   // a la compañía o al desarmadero; A rendir = gastos de campo con
   // aprobado=false — sumados en toda la cartera en vez de por caso.
-  // Con filtro por responsable, se limitan a los casos de esa persona.
-  let facturasPendientesQuery = supabase
-    .from("facturas")
-    .select("caso_id, monto_total, cobros(monto, anulado), notas_credito(monto, anulado)")
-    .neq("estado", "cobrado_total");
-  let sinAprobarQuery = supabase.from("movimientos_caso").select("id, monto").eq("aprobado", false).eq("anulado", false);
-  if (filtros.responsable_id || filtros.desarmadero_id) {
-    facturasPendientesQuery = facturasPendientesQuery.in("caso_id", casoIds);
-    sinAprobarQuery = sinAprobarQuery.in("caso_id", casoIds);
-  }
-  const sinCasosDelResponsable = !!(filtros.responsable_id || filtros.desarmadero_id) && casoIds.length === 0;
-  const [{ data: facturasPendientesRaw }, { data: movimientosSinAprobar }] = await Promise.all([
-    sinCasosDelResponsable ? Promise.resolve({ data: [] as any[] }) : facturasPendientesQuery,
-    sinCasosDelResponsable ? Promise.resolve({ data: [] as any[] }) : sinAprobarQuery
-  ]);
-
+  // Con filtro por responsable, se limitan a los casos de esa persona (las
+  // consultas están en la segunda tanda de arriba).
   const facturasPendientesSaldo = (facturasPendientesRaw ?? []) as unknown as {
     caso_id: string;
     monto_total: number;

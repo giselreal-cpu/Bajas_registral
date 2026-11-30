@@ -7,6 +7,7 @@ import { avanceCaso } from "@/lib/avanceCaso";
 import AvanceBar from "@/components/AvanceBar";
 import { SIN_DESARMADERO } from "@/lib/desarmaderoFiltro";
 import PanelCompania from "@/components/panel/PanelCompania";
+import FormularioFiltros from "@/components/panel/FormularioFiltros";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +139,7 @@ export default async function PanelPage({ searchParams }: { searchParams: PanelF
         </div>
       </div>
 
-      <form className="card p-4 flex flex-wrap gap-3 items-end" method="get">
+      <FormularioFiltros ruta="/panel" className="card p-4 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[160px]">
           <label className="label">Compañía</label>
           <select
@@ -244,7 +245,7 @@ export default async function PanelPage({ searchParams }: { searchParams: PanelF
             Quitar filtros
           </Link>
         )}
-      </form>
+      </FormularioFiltros>
 
       {(errores.errorCasos ||
         errores.errorVenc ||

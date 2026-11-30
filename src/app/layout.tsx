@@ -8,8 +8,7 @@ import LogoutButton from "@/components/LogoutButton";
 import MobileNav from "@/components/MobileNav";
 import SidebarNav from "@/components/SidebarNav";
 import InstallBanner from "@/components/InstallBanner";
-import { createClient } from "@/lib/supabase/server";
-import { getUsuarioActual } from "@/lib/auth/usuarioActual";
+import { getAuthUser, getUsuarioActual } from "@/lib/auth/usuarioActual";
 import { ROLES } from "@/types/database";
 import "./globals.css";
 
@@ -76,11 +75,9 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = createClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  const usuarioActual = await getUsuarioActual();
+  // Mismo pedido de autenticación que usa la página (ver getAuthUser): no se
+  // repite. Usuario de Auth y usuario de negocio se piden a la vez.
+  const [user, usuarioActual] = await Promise.all([getAuthUser(), getUsuarioActual()]);
 
   // Se logueó (hay sesión de Supabase Auth) pero todavía nadie lo vinculó
   // ni le asignó un rol en Catálogos → Usuarios. No debe ver nada del
