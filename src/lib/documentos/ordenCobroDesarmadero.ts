@@ -46,7 +46,23 @@ function partirEnLineas(
   size: number,
   anchoMaximo: number
 ): string[] {
-  const palabras = texto.split(" ");
+  // Una "palabra" más ancha que la línea (un CBU, una URL) se corta por
+  // caracteres para que tampoco se salga del margen.
+  const palabras = texto.split(" ").flatMap((palabra) => {
+    if (font.widthOfTextAtSize(palabra, size) <= anchoMaximo) return [palabra];
+    const trozos: string[] = [];
+    let trozo = "";
+    for (const c of Array.from(palabra)) {
+      if (trozo && font.widthOfTextAtSize(trozo + c, size) > anchoMaximo) {
+        trozos.push(trozo);
+        trozo = c;
+      } else {
+        trozo += c;
+      }
+    }
+    if (trozo) trozos.push(trozo);
+    return trozos;
+  });
   const lineas: string[] = [];
   let actual = "";
   for (const palabra of palabras) {
@@ -101,6 +117,10 @@ export async function generarOrdenCobroDesarmadero(datosOriginales: DatosOrdenCo
   const TITLE_SIZE = 14;
   const LABEL_SIZE = 10;
   const LINE_HEIGHT = 22;
+  // Interlineado de las líneas de continuación de un mismo valor largo.
+  const LINE_WRAP = 13;
+  const VALOR_X = 180;
+  const ANCHO_VALOR = CONTENT_WIDTH - VALOR_X;
 
   let page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let y = PAGE_HEIGHT - MARGIN_TOP;
@@ -112,8 +132,13 @@ export async function generarOrdenCobroDesarmadero(datosOriginales: DatosOrdenCo
     }
   }
 
+  // Etiqueta a la izquierda y valor a la derecha. Un valor largo (por
+  // ejemplo el detalle de la forma de pago) se parte en varias líneas dentro
+  // de la columna del valor, en vez de salirse de la página.
   function fila(etiqueta: string, valor: string, separadorAntes = false) {
-    asegurarEspacio(LINE_HEIGHT + (separadorAntes ? 10 : 0));
+    const lineas = partirEnLineas(valor, regular, LABEL_SIZE, ANCHO_VALOR);
+    const alto = LINE_HEIGHT + (lineas.length - 1) * LINE_WRAP;
+    asegurarEspacio(alto + (separadorAntes ? 10 : 0));
     if (separadorAntes) {
       page.drawLine({
         start: { x: MARGIN_X, y: y + 8 },
@@ -124,14 +149,16 @@ export async function generarOrdenCobroDesarmadero(datosOriginales: DatosOrdenCo
       y -= 10;
     }
     page.drawText(etiqueta, { x: MARGIN_X, y, size: LABEL_SIZE, font: bold, color: rgb(0.2, 0.2, 0.2) });
-    page.drawText(valor, {
-      x: MARGIN_X + 180,
-      y,
-      size: LABEL_SIZE,
-      font: regular,
-      color: rgb(0, 0, 0)
+    lineas.forEach((linea, i) => {
+      page.drawText(linea, {
+        x: MARGIN_X + VALOR_X,
+        y: y - i * LINE_WRAP,
+        size: LABEL_SIZE,
+        font: regular,
+        color: rgb(0, 0, 0)
+      });
     });
-    y -= LINE_HEIGHT;
+    y -= alto;
   }
 
   page.drawText("Orden de cobro — Desarmadero", {
@@ -191,10 +218,14 @@ export async function generarOrdenCobroDesarmadero(datosOriginales: DatosOrdenCo
     y -= LINE_HEIGHT;
   } else {
     for (const servicio of datos.servicios) {
-      asegurarEspacio(LINE_HEIGHT);
-      page.drawText(servicio.concepto, { x: MARGIN_X, y, size: LABEL_SIZE, font: regular, color: rgb(0, 0, 0) });
       const montoTexto = formatearMoneda(servicio.monto);
       const anchoMonto = regular.widthOfTextAtSize(montoTexto, LABEL_SIZE);
+      // El concepto se parte para no pisar el monto de la derecha.
+      const lineasConcepto = partirEnLineas(servicio.concepto, regular, LABEL_SIZE, CONTENT_WIDTH - anchoMonto - 16);
+      asegurarEspacio(LINE_HEIGHT + (lineasConcepto.length - 1) * LINE_WRAP);
+      lineasConcepto.forEach((linea, i) => {
+        page.drawText(linea, { x: MARGIN_X, y: y - i * LINE_WRAP, size: LABEL_SIZE, font: regular, color: rgb(0, 0, 0) });
+      });
       page.drawText(montoTexto, {
         x: MARGIN_X + CONTENT_WIDTH - anchoMonto,
         y,
@@ -202,7 +233,7 @@ export async function generarOrdenCobroDesarmadero(datosOriginales: DatosOrdenCo
         font: regular,
         color: rgb(0, 0, 0)
       });
-      y -= LINE_HEIGHT;
+      y -= LINE_HEIGHT + (lineasConcepto.length - 1) * LINE_WRAP;
     }
   }
 
