@@ -111,9 +111,35 @@ const REQUISITOS_SOLO_INFORMES: Record<string, string | string[] | null> = {
 
 export const EVENTO_CARGA_RUDAC = "Carga en RUDAC (desarmadero)";
 
+// Tipo de baja "Baja por robo": la unidad no está, así que no hay autorización
+// de traslado, desarmadero, retiro de la unidad, formulario de baja ni carga en
+// RUDAC. Después del inicio, los informes y el contacto con el asegurado, queda
+// la presentación de la baja en el registro y la baja de patentes.
+export const TIPO_BAJA_ROBO = "Baja por robo";
+export const EVENTOS_SIN_UNIDAD = [
+  "Autorización de traslado",
+  "Asignación de desarmadero",
+  "Traslado",
+  "Formulario de Baja",
+  EVENTO_CARGA_RUDAC
+];
+
+export function esBajaPorRobo(nombreTipoBaja: string | null | undefined): boolean {
+  return (nombreTipoBaja ?? "").trim().toLowerCase() === TIPO_BAJA_ROBO.toLowerCase();
+}
+
+// En la baja por robo, la presentación y el envío de la documentación no
+// dependen de ningún desarmadero, y el cierre no exige los pasos de la unidad.
+const REQUISITOS_ROBO: Record<string, string | string[] | null> = {
+  "Presentación de Baja": null,
+  "Envío de documentación Cía": null,
+  "Cierre de Caso": ["Petición de Informes", "Presentación de Baja", "Envío de documentación Cía"]
+};
+
 // ¿Este evento se ofrece para este tipo de baja? "Carga en RUDAC" es solo de
-// la baja digital.
+// la baja digital; los pasos de la unidad no existen en la baja por robo.
 export function eventoAplicaATipoBaja(label: string, tipoBaja: string | null | undefined): boolean {
+  if (esBajaPorRobo(tipoBaja) && EVENTOS_SIN_UNIDAD.includes(label)) return false;
   if (label === EVENTO_CARGA_RUDAC) return tipoBaja === TIPO_BAJA_DIGITAL;
   return true;
 }
@@ -137,7 +163,9 @@ export function motivoBloqueo(
   const requiere =
     esSoloInformes(tipoBaja) && label in REQUISITOS_SOLO_INFORMES
       ? REQUISITOS_SOLO_INFORMES[label]
-      : tipo.requiere;
+      : esBajaPorRobo(tipoBaja) && label in REQUISITOS_ROBO
+        ? REQUISITOS_ROBO[label]
+        : tipo.requiere;
   // No se cierra un caso mientras el desarmadero tenga pendiente la carga en
   // RUDAC (si ese evento está cargado y sin completar). No se exige a los casos
   // que nunca lo cargaron, así los casos en curso no quedan trabados.

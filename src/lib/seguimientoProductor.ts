@@ -6,7 +6,7 @@
 // está en /api/casos/[id]/seguimiento-productor.
 
 import { esBajaDigital, NOMBRE_IPV } from "@/lib/tipoBaja";
-import { EVENTO_CARGA_RUDAC, esSoloInformes } from "@/lib/eventosBitacora";
+import { EVENTO_CARGA_RUDAC, esBajaPorRobo, esSoloInformes } from "@/lib/eventosBitacora";
 import { EMAIL_CONTACTO } from "@/lib/contacto";
 
 export interface EventoSeguimiento {
@@ -89,6 +89,27 @@ function pasosSegunTipo(tipoBaja: string | null): PasoDef[] {
       { titulo: "Informes del dominio solicitados", evento: "Petición de Informes", esperando: "Que el registro emita los informes del dominio" },
       { titulo: "Revisión de la documentación", evento: "Revisión de documentación", esperando: "La revisión de la documentación" },
       { titulo: "Informes enviados a la compañía", evento: "Envío de documentación Cía", esperando: "El envío de los informes a la compañía" },
+      { titulo: "Cierre del caso", evento: "Cierre de Caso", esperando: "El cierre del caso" }
+    ];
+  }
+  if (esBajaPorRobo(tipoBaja)) {
+    // Sin unidad: no hay retiro, traslado ni formulario de baja.
+    return [
+      { titulo: "Inicio del trámite", evento: "Ingreso de caso" },
+      { titulo: "Informes del dominio solicitados", evento: "Petición de Informes", esperando: "Que el registro emita los informes del dominio" },
+      { titulo: "Contacto con el asegurado", evento: "Contacto con el asegurado", esperando: "El contacto con el asegurado" },
+      { titulo: "Gestor asignado", derivado: "gestor" },
+      {
+        titulo: "Presentación de la baja en el registro",
+        evento: "Presentación de Baja",
+        esperando: "La presentación de la baja en el registro",
+        enEspera: {
+          titulo: "Baja presentada en el registro, a la espera de que la procese",
+          esperando: "Que el registro procese la baja presentada"
+        }
+      },
+      { titulo: "Baja de patentes", evento: "Baja de Patentes", esperando: "La baja de patentes" },
+      { titulo: "Documentación enviada a la compañía", evento: "Envío de documentación Cía", esperando: "El envío de la documentación a la compañía" },
       { titulo: "Cierre del caso", evento: "Cierre de Caso", esperando: "El cierre del caso" }
     ];
   }

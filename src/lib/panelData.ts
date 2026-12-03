@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Caso, ESTADOS } from "@/types/database";
-import { EVENTO_CARGA_RUDAC, TIPOS_EVENTO, TIPO_BAJA_SOLO_INFORMES } from "@/lib/eventosBitacora";
+import { EVENTO_CARGA_RUDAC, TIPOS_EVENTO, TIPO_BAJA_SOLO_INFORMES, esBajaPorRobo } from "@/lib/eventosBitacora";
 import { SIN_DESARMADERO } from "@/lib/desarmaderoFiltro";
 import { obtenerIdsAnulados } from "@/lib/anulacion";
 import { diasHabilesTranscurridos } from "@/lib/feriados";
@@ -397,14 +397,17 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
       );
 
   // Casos abiertos que ya tienen autorizado el traslado y todavía no tienen
-  // desarmadero asignado (los "Solo Informes" no pasan por un desarmadero).
+  // desarmadero asignado (los "Solo Informes" y las bajas por robo no pasan
+  // por un desarmadero: no hay unidad).
   const rankAutorizacion = ESTADOS.findIndex((e) => e.value === "autorizacion_traslado");
+  const idsRobo = new Set((tiposBaja ?? []).filter((t) => esBajaPorRobo(t.nombre)).map((t) => t.id));
   const casosSinDesarmadero = ((casos as (CasoResumen & { tipo_baja_id?: string | null })[] | null) ?? []).filter(
     (c) =>
       c.estado !== "cerrado" &&
       !c.desarmadero_id &&
       ESTADOS.findIndex((e) => e.value === c.estado) >= rankAutorizacion &&
-      !(idSoloInformes && c.tipo_baja_id === idSoloInformes)
+      !(idSoloInformes && c.tipo_baja_id === idSoloInformes) &&
+      !(c.tipo_baja_id && idsRobo.has(c.tipo_baja_id))
   );
 
   const casosPorGestorMap = new Map<
