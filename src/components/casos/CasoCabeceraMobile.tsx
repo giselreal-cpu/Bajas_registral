@@ -47,30 +47,41 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
 
   const [descargandoAutorizacion, setDescargandoAutorizacion] = useState(false);
 
-  // Instalada como PWA en pantalla de inicio de iOS, la app corre en un
-  // WebView sin gestor de descargas propio — ni navegar directo ni el
-  // atributo `download` disparan nada ahí (no hay Safari real debajo).
-  // La hoja nativa de compartir (Web Share API con archivos) sí funciona
-  // en ese modo, y deja elegir "Guardar en Archivos". Si el navegador no
-  // soporta compartir archivos (desktop, Android viejo), se cae a un
-  // link de blob normal, que en esos casos sí descarga solo.
+  function esIOS(): boolean {
+    if (typeof navigator === "undefined") return false;
+    return /iphone|ipad|ipod/i.test(navigator.userAgent);
+  }
+
+  // Instalada como PWA en pantalla de inicio de iOS (modo standalone), ese
+  // WebView no tiene gestor de descargas propio: ni navegar directo ni el
+  // atributo `download` disparan nada, y el Web Share API con archivos
+  // (intentado antes acá) solo alcanza a montar la vista previa tipo
+  // Quick Look sin la fila de acciones ("Guardar en Archivos", etc.) —
+  // limitación conocida de WebKit en standalone, no del archivo en sí.
+  // La única salida confiable es abrir la descarga en Safari de verdad
+  // (fuera del shell instalado), con el esquema x-safari-https:// que
+  // iOS reconoce para forzar ese salto — ahí Safari sí tiene su toolbar
+  // completa y el PDF se puede guardar sin problema.
+  function abrirEnSafariReal(url: string): boolean {
+    if (!esIOS()) return false;
+    const absoluta = new URL(url, window.location.origin).toString();
+    window.location.href = absoluta.replace(/^https?:\/\//, (m) => `x-safari-${m}`);
+    return true;
+  }
+
   async function descargarAutorizacion() {
     const url = `/api/casos/${caso.id}/autorizacion-retiro?formato=pdf`;
+    if (abrirEnSafariReal(url)) return;
+
+    // Fallback para navegadores que no son el WebView de la PWA de iOS
+    // (Android, desktop, o Safari normal sin instalar): descarga directa
+    // vía blob, que ahí sí funciona.
     const filename = `autorizacion_retiro_traslado_${caso.numero_siniestro}.pdf`;
     setDescargandoAutorizacion(true);
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error("No se pudo generar el PDF.");
       const blob = await res.blob();
-      const file = new File([blob], filename, { type: "application/pdf" });
-      const nav = navigator as Navigator & {
-        canShare?: (data: { files: File[] }) => boolean;
-        share?: (data: { files: File[]; title?: string }) => Promise<void>;
-      };
-      if (nav.canShare?.({ files: [file] }) && nav.share) {
-        await nav.share({ files: [file], title: filename });
-        return;
-      }
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = blobUrl;
@@ -79,12 +90,8 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-    } catch (e) {
-      // AbortError: el usuario cerró la hoja de compartir sin elegir nada
-      // — no es un error real, no hay nada que avisar.
-      if ((e as { name?: string })?.name !== "AbortError") {
-        alert("No se pudo descargar la autorización. Probá de nuevo.");
-      }
+    } catch {
+      alert("No se pudo descargar la autorización. Probá de nuevo.");
     } finally {
       setDescargandoAutorizacion(false);
     }
