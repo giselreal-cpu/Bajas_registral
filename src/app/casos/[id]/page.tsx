@@ -104,6 +104,7 @@ export default async function CasoDetallePage({
         <CasoDetailMobile
           caso={casoConProveedor}
           aseguradoras={aseguradoras ?? []}
+          desarmaderos={desarmaderos ?? []}
           registros={registros ?? []}
           tiposBaja={tiposBaja ?? []}
           usuarios={usuarios ?? []}

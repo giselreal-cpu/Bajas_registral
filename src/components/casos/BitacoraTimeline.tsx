@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BitacoraEvento, CasoConRelaciones } from "@/types/database";
+import { BitacoraEvento, CasoConRelaciones, Desarmadero } from "@/types/database";
 import {
   EVENTOS_SOLO_INFORMES,
   TIPOS_EVENTO,
@@ -41,6 +41,7 @@ const PASOS = ORDEN_TIMELINE.map((v) => TIPOS_EVENTO.find((t) => t.value === v))
 interface Props {
   casoId: string;
   caso: CasoConRelaciones;
+  desarmaderos?: Desarmadero[];
   soloLectura?: boolean;
   // Nombre del tipo de baja del caso: "Solo Informes" tiene una secuencia
   // corta propia (sin gestor, traslado, formularios ni presentación).
@@ -58,12 +59,18 @@ interface DatosFormularioBaja {
   contacto: string;
 }
 
+// Mismo label que usa el catálogo (TIPOS_EVENTO en eventosBitacora.ts) y
+// la vista desktop (BitacoraSection.tsx) — no se exporta desde ahí, así
+// que se repite acá como string literal.
+const EVENTO_ASIGNACION_DESARMADERO = "Asignación de desarmadero";
+
 interface EditFormState {
   observacion: string;
   es_interna: boolean;
   completado: boolean;
   fecha_inicio: string;
   fecha_fin: string;
+  desarmadero_id: string;
 }
 
 function formVacio(ev: BitacoraEvento): EditFormState {
@@ -72,7 +79,8 @@ function formVacio(ev: BitacoraEvento): EditFormState {
     es_interna: ev.es_interna,
     completado: ev.completado,
     fecha_inicio: ev.fecha_inicio,
-    fecha_fin: ev.fecha_fin ?? ""
+    fecha_fin: ev.fecha_fin ?? "",
+    desarmadero_id: ev.desarmadero_id ?? ""
   };
 }
 
@@ -87,19 +95,44 @@ function EditForm({
   setEditForm,
   saving,
   onCancelar,
-  onGuardar
+  onGuardar,
+  mostrarDesarmadero,
+  desarmaderos
 }: {
   editForm: EditFormState;
   setEditForm: (updater: (f: EditFormState) => EditFormState) => void;
   saving: boolean;
   onCancelar: () => void;
   onGuardar: () => void;
+  mostrarDesarmadero?: boolean;
+  desarmaderos?: Desarmadero[];
 }) {
   return (
     <div
       className="mt-1.5 p-2.5 space-y-2"
       style={{ background: "var(--mv-neutral-100)", borderRadius: "var(--mv-radius-md)" }}
     >
+      {mostrarDesarmadero && (
+        <div>
+          <label className="text-[11px]" style={{ color: "var(--mv-neutral-600)" }}>
+            Desarmadero
+          </label>
+          <select
+            className="mv-input"
+            value={editForm.desarmadero_id}
+            onChange={(e) => setEditForm((f) => ({ ...f, desarmadero_id: e.target.value }))}
+          >
+            <option value="">Seleccionar...</option>
+            {(desarmaderos ?? [])
+              .filter((d) => d.estado !== "inactivo" || d.id === editForm.desarmadero_id)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nombre}
+                </option>
+              ))}
+          </select>
+        </div>
+      )}
       <textarea
         className="mv-input"
         rows={2}
@@ -170,7 +203,7 @@ function EditForm({
   );
 }
 
-export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }: Props) {
+export default function BitacoraTimeline({ casoId, caso, desarmaderos = [], soloLectura, tipoBaja }: Props) {
   const PASOS_CASO = esSoloInformes(tipoBaja)
     ? PASOS.filter((p) => EVENTOS_SOLO_INFORMES.includes(p.label))
     : PASOS.filter((p) => p.value !== "revision_documentacion" && eventoAplicaATipoBaja(p.label, tipoBaja));
@@ -191,6 +224,7 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
   // este borrador local.
   const [datosGruero, setDatosGruero] = useState<DatosGruero>({ nombre: "", contacto: "", localidad: "" });
   const [datosFormularioBaja, setDatosFormularioBaja] = useState<DatosFormularioBaja>({ nombre: "", contacto: "" });
+  const [desarmaderoId, setDesarmaderoId] = useState("");
   const [guardandoContacto, setGuardandoContacto] = useState<string | null>(null);
 
   useEffect(() => {
@@ -344,6 +378,47 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
     }
   }
 
+  // Mismo criterio que guardarGruero/guardarFormularioBaja, para la
+  // "Asignación de desarmadero": guarda el desarmadero elegido sin marcar
+  // el evento como completado, para poder completarlo después con el
+  // botón genérico.
+  async function guardarDesarmadero(eventoExistente: BitacoraEvento | undefined, idDesarmadero: string) {
+    setError(null);
+    setGuardandoContacto(EVENTO_ASIGNACION_DESARMADERO);
+    try {
+      const res = eventoExistente
+        ? await fetch(`/api/bitacora/${eventoExistente.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ desarmadero_id: idDesarmadero || null })
+          })
+        : await fetch(`/api/casos/${casoId}/bitacora`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              tipo_evento: EVENTO_ASIGNACION_DESARMADERO,
+              observacion: "",
+              es_interna: false,
+              completado: false,
+              fecha_inicio: new Date().toISOString().slice(0, 10),
+              fecha_fin: null,
+              desarmadero_id: idDesarmadero || null
+            })
+          });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error);
+        return;
+      }
+      setDesarmaderoId("");
+      load();
+    } catch {
+      setError("No se pudo conectar con el servidor.");
+    } finally {
+      setGuardandoContacto(null);
+    }
+  }
+
   function empezarEdicion(ev: BitacoraEvento) {
     setError(null);
     setEditingId(ev.id);
@@ -355,7 +430,7 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
     setEditForm(null);
   }
 
-  async function guardarEdicion(id: string) {
+  async function guardarEdicion(id: string, esAsignacionDesarmadero?: boolean) {
     if (!editForm) return;
     setError(null);
     setSavingEdicion(true);
@@ -368,7 +443,8 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
           es_interna: editForm.es_interna,
           completado: editForm.completado,
           fecha_inicio: editForm.fecha_inicio,
-          fecha_fin: editForm.fecha_fin || null
+          fecha_fin: editForm.fecha_fin || null,
+          ...(esAsignacionDesarmadero && { desarmadero_id: editForm.desarmadero_id || null })
         })
       });
       const json = await res.json();
@@ -455,6 +531,11 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
                     {ev.observacion}
                   </p>
                 )}
+                {!enEdicion && paso.label === EVENTO_ASIGNACION_DESARMADERO && ev?.desarmadero_id && (
+                  <p className="text-xs mt-0.5" style={{ color: "var(--mv-neutral-700)" }}>
+                    🔧 {desarmaderos.find((d) => d.id === ev.desarmadero_id)?.nombre ?? "—"}
+                  </p>
+                )}
                 {!soloLectura && !enEdicion && !completado && paso.label === "Traslado" && (
                   <div className="mt-1.5">
                     <GrueroBox
@@ -518,13 +599,48 @@ export default function BitacoraTimeline({ casoId, caso, soloLectura, tipoBaja }
                     </button>
                   </div>
                 )}
+                {!soloLectura && !enEdicion && !completado && paso.label === EVENTO_ASIGNACION_DESARMADERO && (
+                  <div
+                    className="mt-1.5 p-2.5 space-y-2"
+                    style={{ background: "var(--mv-neutral-100)", borderRadius: "var(--mv-radius-md)" }}
+                  >
+                    <label className="text-[11px]" style={{ color: "var(--mv-neutral-600)" }}>
+                      Desarmadero
+                    </label>
+                    <select
+                      className="mv-input"
+                      value={ev?.desarmadero_id ?? desarmaderoId}
+                      onChange={(e) => setDesarmaderoId(e.target.value)}
+                    >
+                      <option value="">Seleccionar...</option>
+                      {desarmaderos
+                        .filter((d) => d.estado !== "inactivo" || d.id === (ev?.desarmadero_id ?? desarmaderoId))
+                        .map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.nombre}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={guardandoContacto === EVENTO_ASIGNACION_DESARMADERO}
+                      onClick={() => guardarDesarmadero(ev, ev?.desarmadero_id ?? desarmaderoId)}
+                      className="mv-heading text-xs px-2.5 py-1 rounded-md disabled:opacity-50"
+                      style={{ border: "1px solid var(--mv-accent)", color: "var(--mv-accent-700)" }}
+                    >
+                      {guardandoContacto === EVENTO_ASIGNACION_DESARMADERO ? "Guardando..." : "Guardar desarmadero"}
+                    </button>
+                  </div>
+                )}
                 {enEdicion && ev && editForm ? (
                   <EditForm
                     editForm={editForm}
                     setEditForm={(updater) => setEditForm((f) => (f ? updater(f) : f))}
                     saving={savingEdicion}
                     onCancelar={cancelarEdicion}
-                    onGuardar={() => guardarEdicion(ev.id)}
+                    onGuardar={() => guardarEdicion(ev.id, paso.label === EVENTO_ASIGNACION_DESARMADERO)}
+                    mostrarDesarmadero={paso.label === EVENTO_ASIGNACION_DESARMADERO}
+                    desarmaderos={desarmaderos}
                   />
                 ) : (
                   <div className="mt-1.5 flex items-center gap-3">
