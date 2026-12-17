@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ESTADOS, RAMAS } from "@/types/database";
 import { estadoBadgeClass } from "@/lib/estadoBadge";
 import { CasoCabeceraProps, formatCurrency, useCasoCabecera } from "./useCasoCabecera";
@@ -43,6 +44,51 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
   } = useCasoCabecera(props);
 
   const estadoAbierto = caso.estado !== "cerrado";
+
+  const [descargandoAutorizacion, setDescargandoAutorizacion] = useState(false);
+
+  // Instalada como PWA en pantalla de inicio de iOS, la app corre en un
+  // WebView sin gestor de descargas propio — ni navegar directo ni el
+  // atributo `download` disparan nada ahí (no hay Safari real debajo).
+  // La hoja nativa de compartir (Web Share API con archivos) sí funciona
+  // en ese modo, y deja elegir "Guardar en Archivos". Si el navegador no
+  // soporta compartir archivos (desktop, Android viejo), se cae a un
+  // link de blob normal, que en esos casos sí descarga solo.
+  async function descargarAutorizacion() {
+    const url = `/api/casos/${caso.id}/autorizacion-retiro?formato=pdf`;
+    const filename = `autorizacion_retiro_traslado_${caso.numero_siniestro}.pdf`;
+    setDescargandoAutorizacion(true);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("No se pudo generar el PDF.");
+      const blob = await res.blob();
+      const file = new File([blob], filename, { type: "application/pdf" });
+      const nav = navigator as Navigator & {
+        canShare?: (data: { files: File[] }) => boolean;
+        share?: (data: { files: File[]; title?: string }) => Promise<void>;
+      };
+      if (nav.canShare?.({ files: [file] }) && nav.share) {
+        await nav.share({ files: [file], title: filename });
+        return;
+      }
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    } catch (e) {
+      // AbortError: el usuario cerró la hoja de compartir sin elegir nada
+      // — no es un error real, no hay nada que avisar.
+      if ((e as { name?: string })?.name !== "AbortError") {
+        alert("No se pudo descargar la autorización. Probá de nuevo.");
+      }
+    } finally {
+      setDescargandoAutorizacion(false);
+    }
+  }
 
   return (
     <div>
@@ -570,19 +616,14 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
               Llamar al asegurado
             </a>
             {!soloLectura && (
-              // download: instalada como PWA en iOS (modo standalone), el
-              // shell no tiene la UI para la hoja de "Guardar en Archivos"
-              // al solo navegar a una descarga (Content-Disposition:
-              // attachment) — el toque no hacía nada. El atributo
-              // `download` evita esa navegación: dispara el guardado del
-              // archivo directo, sin salir de la app instalada.
-              <a
-                href={`/api/casos/${caso.id}/autorizacion-retiro?formato=pdf`}
-                download={`autorizacion_retiro_traslado_${caso.numero_siniestro}.pdf`}
-                className="mv-btn mv-btn-secondary flex-1 py-3"
+              <button
+                type="button"
+                disabled={descargandoAutorizacion}
+                onClick={descargarAutorizacion}
+                className="mv-btn mv-btn-secondary flex-1 py-3 disabled:opacity-50"
               >
-                Autorización .pdf
-              </a>
+                {descargandoAutorizacion ? "Generando..." : "Autorización .pdf"}
+              </button>
             )}
           </div>
         )}
