@@ -139,23 +139,23 @@ export default async function CasoDetallePage({
             </p>
           </div>
           <div className="flex gap-2">
-            {/* target="_blank": instalada como PWA en iOS (modo standalone), el
+            {/* download: instalada como PWA en iOS (modo standalone), el
                 shell no tiene la UI para la hoja de "Guardar en Archivos" al
-                navegar a una descarga (Content-Disposition: attachment) — el
-                toque no hace nada. Forzar que abra en Safari "de verdad"
-                habilita esa hoja (ver mismo fix en CasoCabeceraMobile). */}
+                solo navegar a una descarga (Content-Disposition: attachment)
+                — el toque no hacía nada. El atributo `download` evita esa
+                navegación: dispara el guardado del archivo directo, sin
+                salir de la app instalada (ver mismo fix en
+                CasoCabeceraMobile). */}
             <a
               href={`/api/casos/${caso.id}/autorizacion-retiro`}
-              target="_blank"
-              rel="noreferrer"
+              download={`autorizacion_retiro_traslado_${caso.numero_siniestro}.docx`}
               className="btn-secondary"
             >
               Descargar (.docx)
             </a>
             <a
               href={`/api/casos/${caso.id}/autorizacion-retiro?formato=pdf`}
-              target="_blank"
-              rel="noreferrer"
+              download={`autorizacion_retiro_traslado_${caso.numero_siniestro}.pdf`}
               className="btn-secondary"
             >
               Descargar (PDF)

@@ -570,15 +570,15 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
               Llamar al asegurado
             </a>
             {!soloLectura && (
-              // target="_blank": instalada como PWA en iOS (modo standalone),
-              // el shell no tiene la UI para la hoja de "Guardar en
-              // Archivos" al navegar a una descarga (Content-Disposition:
-              // attachment) — el toque no hace nada. Forzar que abra en
-              // Safari "de verdad" habilita esa hoja.
+              // download: instalada como PWA en iOS (modo standalone), el
+              // shell no tiene la UI para la hoja de "Guardar en Archivos"
+              // al solo navegar a una descarga (Content-Disposition:
+              // attachment) — el toque no hacía nada. El atributo
+              // `download` evita esa navegación: dispara el guardado del
+              // archivo directo, sin salir de la app instalada.
               <a
                 href={`/api/casos/${caso.id}/autorizacion-retiro?formato=pdf`}
-                target="_blank"
-                rel="noreferrer"
+                download={`autorizacion_retiro_traslado_${caso.numero_siniestro}.pdf`}
                 className="mv-btn mv-btn-secondary flex-1 py-3"
               >
                 Autorización .pdf
