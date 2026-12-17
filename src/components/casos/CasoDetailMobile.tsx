@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Aseguradora,
   CasoConRelaciones,
+  Desarmadero,
   ESTADOS,
   Gestor,
   ProveedorReposicion,
@@ -24,6 +25,7 @@ type Tab = "resumen" | "bitacora" | "documentos";
 interface Props {
   caso: CasoConRelaciones;
   aseguradoras: Aseguradora[];
+  desarmaderos?: Desarmadero[];
   registros: RegistroAutomotor[];
   tiposBaja: TipoBaja[];
   usuarios: Usuario[];
@@ -42,7 +44,7 @@ function tabDesdeHash(): Tab {
 }
 
 export default function CasoDetailMobile(props: Props) {
-  const { caso, soloLectura } = props;
+  const { caso, soloLectura, desarmaderos } = props;
   const [tab, setTab] = useState<Tab>("resumen");
   const router = useRouter();
 
@@ -149,6 +151,7 @@ export default function CasoDetailMobile(props: Props) {
             <BitacoraTimeline
               casoId={caso.id}
               caso={caso}
+              desarmaderos={desarmaderos ?? []}
               soloLectura={soloLectura}
               tipoBaja={caso.tipo_baja?.nombre ?? null}
             />
