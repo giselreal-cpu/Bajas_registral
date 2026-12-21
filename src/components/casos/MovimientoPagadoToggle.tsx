@@ -21,9 +21,11 @@ interface Props {
 export default function MovimientoPagadoToggle({ movimientoId, pagado, puedeMarcarPagado, onChange }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function toggle() {
     setSaving(true);
+    setError(null);
     try {
       const res = await fetch(`/api/movimientos/${movimientoId}`, {
         method: "PUT",
@@ -33,28 +35,41 @@ export default function MovimientoPagadoToggle({ movimientoId, pagado, puedeMarc
       if (res.ok) {
         if (onChange) onChange(!pagado);
         else router.refresh();
+      } else {
+        // Antes un rechazo (período cerrado, movimiento ya facturado, sin
+        // permiso) no mostraba nada y parecía que el botón no andaba.
+        const json = await res.json().catch(() => ({}));
+        setError(json.error ?? "No se pudo cambiar el estado de pago.");
       }
+    } catch {
+      setError("No se pudo conectar con el servidor.");
     } finally {
       setSaving(false);
     }
   }
 
+  const clase = `badge ${pagado ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`;
+
   if (!puedeMarcarPagado) {
-    return (
-      <span className={`badge ${pagado ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-        {pagado ? "Pagado" : "Pendiente"}
-      </span>
-    );
+    return <span className={clase}>{pagado ? "Pagado" : "Pendiente"}</span>;
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      disabled={saving}
-      className={`badge ${pagado ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}
-    >
-      {pagado ? "Pagado" : "Pendiente"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={saving}
+        title={pagado ? "Hacé clic para volver a pendiente de pago" : "Hacé clic para marcar como pagado"}
+        className={`${clase} cursor-pointer hover:ring-1 hover:ring-slate-300 disabled:opacity-60`}
+      >
+        {saving ? "Guardando…" : pagado ? "Pagado" : "Pendiente"}
+      </button>
+      {error && (
+        <span role="alert" className="ml-2 text-xs text-red-600">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
