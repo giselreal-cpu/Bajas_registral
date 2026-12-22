@@ -26,7 +26,7 @@ describe("mensajes al desarmadero", () => {
 
   it("en 04 Digital deja claro que el IPV ya está firmado y falta firmar y cargar", () => {
     const m = mensajeDocumentacionLista({ ...datos, tipoBaja: "04 Digital" });
-    expect(m).toContain("*FALTA TU FIRMA Y LA CARGA EN RUDAC*");
+    expect(m).toContain("*FALTA FIRMAR Y LA CARGA EN RUDAC*");
     expect(m).toContain("*IPV ya está FIRMADO POR EL TITULAR*");
     expect(m).toContain("*No tenés que crear un IPV nuevo.*");
     expect(m).toContain("*FIRMAR* el IPV como desarmadero");

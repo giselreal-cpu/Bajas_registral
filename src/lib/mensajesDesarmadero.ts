@@ -40,7 +40,7 @@ export function mensajeLlegaVehiculo(d: DatosMensaje): string {
 export function mensajeDocumentacionLista(d: DatosMensaje): string {
   if (esBajaDigital(d.tipoBaja)) {
     return [
-      "⚠️ *FALTA TU FIRMA Y LA CARGA EN RUDAC*",
+      "⚠️ *FALTA FIRMAR Y LA CARGA EN RUDAC*",
       `Vehículo: ${descripcionVehiculo(d)}`,
       `Dominio: ${d.dominio ?? "—"}`,
       "",
