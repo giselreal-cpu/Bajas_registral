@@ -36,6 +36,7 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
     enlaceDesarmadero,
     copiadoDesarmadero,
     copiadoDocumentacion,
+    etiquetaAvisoDocumentacion,
     copiarMensajeDocumentacionLista,
     regenerandoDesarmadero,
     copiarMensajeDesarmadero,
@@ -467,7 +468,7 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
                   {copiadoDesarmadero ? "¡Copiado!" : "Copiar mensaje"}
                 </button>
                 <button type="button" className="mv-btn mv-btn-secondary text-xs px-3 py-1.5" onClick={copiarMensajeDocumentacionLista}>
-                  {copiadoDocumentacion ? "¡Copiado!" : "Copiar aviso: documentación lista"}
+                  {copiadoDocumentacion ? "¡Copiado!" : etiquetaAvisoDocumentacion}
                 </button>
                 <button
                   type="button"

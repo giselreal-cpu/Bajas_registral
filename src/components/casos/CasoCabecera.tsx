@@ -35,6 +35,7 @@ export default function CasoCabecera(props: CasoCabeceraProps) {
     enlaceDesarmadero,
     copiadoDesarmadero,
     copiadoDocumentacion,
+    etiquetaAvisoDocumentacion,
     copiarMensajeDocumentacionLista,
     regenerandoDesarmadero,
     copiarMensajeDesarmadero,
@@ -539,7 +540,7 @@ export default function CasoCabecera(props: CasoCabeceraProps) {
                 {copiadoDesarmadero ? "¡Copiado!" : "Copiar mensaje"}
               </button>
               <button type="button" className="btn-secondary" onClick={copiarMensajeDocumentacionLista}>
-                {copiadoDocumentacion ? "¡Copiado!" : "Copiar aviso: documentación lista"}
+                {copiadoDocumentacion ? "¡Copiado!" : etiquetaAvisoDocumentacion}
               </button>
               <button
                 type="button"

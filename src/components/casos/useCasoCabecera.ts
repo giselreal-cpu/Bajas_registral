@@ -11,6 +11,7 @@ import {
   Usuario
 } from "@/types/database";
 import { mensajeDocumentacionLista, mensajeLlegaVehiculo } from "@/lib/mensajesDesarmadero";
+import { esBajaDigital } from "@/lib/tipoBaja";
 
 export interface CasoCabeceraProps {
   caso: CasoConRelaciones;
@@ -258,6 +259,7 @@ export function useCasoCabecera({ caso, registros, soloLectura }: CasoCabeceraPr
     dominio: caso.vehiculo?.dominio,
     marca: caso.vehiculo?.marca,
     modelo: caso.vehiculo?.modelo,
+    tipoBaja: caso.tipo_baja?.nombre,
     enlace: enlaceDesarmadero
   };
 
@@ -323,6 +325,9 @@ export function useCasoCabecera({ caso, registros, soloLectura }: CasoCabeceraPr
     enlaceDesarmadero,
     copiadoDesarmadero,
     copiadoDocumentacion,
+    etiquetaAvisoDocumentacion: esBajaDigital(caso.tipo_baja?.nombre)
+      ? "Copiar aviso: firmar y cargar en RUDAC"
+      : "Copiar aviso: documentación lista",
     copiarMensajeDocumentacionLista,
     regenerandoDesarmadero,
     copiarMensajeDesarmadero,

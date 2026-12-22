@@ -24,6 +24,19 @@ describe("mensajes al desarmadero", () => {
     expect(m.endsWith("https://ogi.com.ar/d/abc")).toBe(true);
   });
 
+  it("en 04 Digital deja claro que el IPV ya está firmado y falta firmar y cargar", () => {
+    const m = mensajeDocumentacionLista({ ...datos, tipoBaja: "04 Digital" });
+    expect(m).toContain("*FALTA TU FIRMA Y LA CARGA EN RUDAC*");
+    expect(m).toContain("*IPV ya está FIRMADO POR EL TITULAR*");
+    expect(m).toContain("*No tenés que crear un IPV nuevo.*");
+    expect(m).toContain("*FIRMAR* el IPV como desarmadero");
+    expect(m).toContain("*CARGARLO en el RUDAC*");
+    expect(m).toContain("Dominio: OIM398");
+    expect(m.endsWith(datos.enlace)).toBe(true);
+    // los demás tipos de baja no tienen IPV
+    expect(mensajeDocumentacionLista({ ...datos, tipoBaja: "04D" })).not.toContain("IPV");
+  });
+
   it("sin marca ni modelo usa el número de siniestro", () => {
     expect(mensajeDocumentacionLista({ ...datos, marca: null, modelo: " " })).toContain("por el caso 9988.");
   });
