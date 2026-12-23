@@ -19,6 +19,11 @@ export interface LibroFiltros {
 export interface FilaLibro {
   key: string;
   fecha: string;
+  // Cuándo se pagó (egresos) o se cobró (ingresos); el Libro lo muestra en dos
+  // columnas según el tipo. En los egresos de un caso puede ser posterior a
+  // `fecha` (la del movimiento); en cobros, anticipos, movimientos generales y
+  // transferencias el movimiento ya es el pago o el cobro.
+  fechaPago: string | null;
   casoHref: string | null;
   casoLabel: string | null;
   descripcion: string;
@@ -33,6 +38,7 @@ export interface FilaLibro {
 }
 
 interface MovimientoAdmin extends MovimientoCaso {
+  fecha_pago: string | null; // la completa la base al marcarlo pagado (0066)
   caso: {
     numero_siniestro: string;
     aseguradora_id: string;
@@ -208,6 +214,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
       {
         key: `transf-sale-${t.id}`,
         fecha: t.fecha,
+        fechaPago: t.fecha,
         casoHref: null,
         casoLabel: null,
         descripcion: `Transferencia interna a ${t.destino?.nombre ?? "otra caja"}${ref}`,
@@ -221,6 +228,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
       {
         key: `transf-entra-${t.id}`,
         fecha: t.fecha,
+        fechaPago: t.fecha,
         casoHref: null,
         casoLabel: null,
         descripcion: `Transferencia interna desde ${t.origen?.nombre ?? "otra caja"}${ref}`,
@@ -243,6 +251,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   const filasCaso: FilaLibro[] = movimientos.map((m) => ({
     key: `caso-${m.id}`,
     fecha: m.fecha,
+    fechaPago: m.fecha_pago ?? null,
     casoHref: `/casos/${m.caso_id}`,
     casoLabel: m.caso?.vehiculo?.dominio ?? m.caso?.numero_siniestro ?? "—",
     descripcion: m.concepto?.nombre ?? "—",
@@ -255,6 +264,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   const filasCobros: FilaLibro[] = cobros.map((c) => ({
     key: `cobro-${c.id}`,
     fecha: c.fecha,
+    fechaPago: c.fecha,
     casoHref: `/casos/${c.factura.caso_id}`,
     casoLabel: c.factura.caso?.vehiculo?.dominio ?? c.factura.caso?.numero_siniestro ?? "—",
     descripcion: `Cobro${c.factura.tipo_receptor === "desarmadero" ? " (desarmadero)" : " (compañía)"}${
@@ -269,6 +279,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   const filasAnticipos: FilaLibro[] = anticipos.map((a) => ({
     key: `anticipo-${a.id}`,
     fecha: a.fecha,
+    fechaPago: a.fecha,
     casoHref: null,
     casoLabel: null,
     descripcion: `Anticipo recibido${a.observacion ? ` — ${a.observacion}` : ""}`,
@@ -283,6 +294,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     : generales.map((m) => ({
         key: `general-${m.id}`,
         fecha: m.fecha,
+        fechaPago: m.fecha,
         casoHref: null,
         casoLabel: null,
         descripcion: m.descripcion,

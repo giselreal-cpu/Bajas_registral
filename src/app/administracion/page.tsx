@@ -463,6 +463,8 @@ export default async function AdministracionPage({
                       Fecha {searchParams.orden === "desc" ? "↓" : "↑"}
                     </a>
                   </th>
+                  <th className="px-4 py-2 font-medium whitespace-nowrap">Fecha de pago</th>
+                  <th className="px-4 py-2 font-medium whitespace-nowrap">Fecha de cobro</th>
                   <th className="px-4 py-2 font-medium">Caso</th>
                   <th className="px-4 py-2 font-medium">Descripción</th>
                   <th className="px-4 py-2 font-medium">Cuenta</th>
@@ -477,6 +479,12 @@ export default async function AdministracionPage({
                   <tr key={f.key} className="border-t border-slate-100">
                     <td className="px-4 py-2 tabular-nums whitespace-nowrap">
                       {new Date(f.fecha + "T00:00:00").toLocaleDateString("es-AR")}
+                    </td>
+                    <td className="px-4 py-2 tabular-nums whitespace-nowrap">
+                      {f.tipo === "egreso" && f.fechaPago ? new Date(f.fechaPago + "T00:00:00").toLocaleDateString("es-AR") : "—"}
+                    </td>
+                    <td className="px-4 py-2 tabular-nums whitespace-nowrap">
+                      {f.tipo === "ingreso" && f.fechaPago ? new Date(f.fechaPago + "T00:00:00").toLocaleDateString("es-AR") : "—"}
                     </td>
                     <td className="px-4 py-2 tabular-nums">
                       {f.casoHref ? (
@@ -507,7 +515,7 @@ export default async function AdministracionPage({
                 ))}
                 {filas.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                       No hay movimientos con caja o cuenta asignada para este filtro.
                     </td>
                   </tr>

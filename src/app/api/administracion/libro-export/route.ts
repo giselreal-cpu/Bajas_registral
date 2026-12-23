@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
     "Libro de movimientos",
     [
       { key: "fecha", label: "Fecha", tipo: "fecha" },
+      { key: "fecha_pago", label: "Fecha de pago", tipo: "fecha" },
+      { key: "fecha_cobro", label: "Fecha de cobro", tipo: "fecha" },
       { key: "caso", label: "Caso", tipo: "texto", ancho: 30 },
       { key: "descripcion", label: "Descripción", ancho: 45 },
       { key: "cuenta", label: "Cuenta contable", tipo: "texto", ancho: 16 },
@@ -39,6 +41,8 @@ export async function GET(request: NextRequest) {
     ],
     filas.map(({ f, importe, saldo }) => ({
       fecha: f.fecha,
+      fecha_pago: f.tipo === "egreso" ? f.fechaPago ?? "" : "",
+      fecha_cobro: f.tipo === "ingreso" ? f.fechaPago ?? "" : "",
       caso: f.casoLabel ?? "",
       descripcion: f.descripcion,
       cuenta: f.cuentaCodigo ?? "",
