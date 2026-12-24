@@ -36,7 +36,7 @@ function comp(p: Partial<Comprobante> & Pick<Comprobante, "comprobante_id" | "ti
 function aplicar(
   datos: DatosCierre,
   comprobanteId: string,
-  clase: "cobro" | "pago",
+  clase: "cobro" | "pago" | "nota_credito",
   fecha: string,
   monto: number,
   cajaId: string | null = "c1",
@@ -61,7 +61,7 @@ function aplicar(
       fecha,
       monto,
       sentido: clase === "cobro" ? "entrada" : "salida",
-      origen: clase,
+      origen: clase as "cobro" | "pago",
       comprobante_id: comprobanteId,
       es_transferencia_interna: false,
       transferencia_par_id: null
@@ -554,5 +554,18 @@ describe("retiros de socios", () => {
     expect(r.retiros_socios).toBe(300);
     expect(r.saldo_cajas_total).toBe(500); // 1000 − 200 − 300: el retiro sí salió de la caja
     expect(r.control_diferencia).toBe(0);
+  });
+});
+
+describe("nota de crédito sobre una factura ya cobrada", () => {
+  it("lo que hay que reintegrar se resta de lo cobrado, no se suma", () => {
+    const datos = datosVacios();
+    datos.comprobantes.push(comp({ comprobante_id: "fac:186", tipo: "ingreso", fecha_devengo: "2026-10-10", monto_total: 432877.5 }));
+    aplicar(datos, "fac:186", "cobro", "2026-10-12", 432877.5, "c2");
+    aplicar(datos, "fac:186", "nota_credito", "2026-10-15", 216438.75, null);
+    const r = calcularCierre("2026-10", datos);
+    expect(r.ingresos).toBe(216438.75);
+    expect(r.A1_cobrado_mes).toBe(216438.75);
+    expect(r.A2_pendiente_cierre).toBe(0);
   });
 });

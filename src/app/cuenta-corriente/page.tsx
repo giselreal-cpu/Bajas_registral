@@ -94,7 +94,8 @@ export default async function CuentaCorrientePage() {
     id: string;
     nombre: string;
     facturado: number;
-    cobrado: number;
+    cobrado: number; // solo cobros (plata que entró)
+    notas: number; // notas de crédito vigentes
     facturas: FacturaConDetalle[];
   }
 
@@ -108,19 +109,19 @@ export default async function CuentaCorrientePage() {
         nombre: nombreDe(f.tipo_receptor, f.receptor_id),
         facturado: 0,
         cobrado: 0,
+        notas: 0,
         facturas: []
       });
     }
     const entrada = resumenPorTercero.get(clave)!;
     entrada.facturado += Number(f.monto_total);
-    entrada.cobrado +=
-      (f.cobros ?? []).filter((c) => !c.anulado).reduce((acc, c) => acc + Number(c.monto), 0) +
-      (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
+    entrada.cobrado += (f.cobros ?? []).filter((c) => !c.anulado).reduce((acc, c) => acc + Number(c.monto), 0);
+    entrada.notas += (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
     entrada.facturas.push(f);
   }
 
   const terceros = Array.from(resumenPorTercero.values()).sort(
-    (a, b) => b.facturado - b.cobrado - (a.facturado - a.cobrado)
+    (a, b) => b.facturado - b.notas - b.cobrado - (a.facturado - a.notas - a.cobrado)
   );
 
   const anticiposDisponiblesDe = (tipo: string, id: string) =>
@@ -147,7 +148,8 @@ export default async function CuentaCorrientePage() {
 
       <div className="space-y-3">
         {terceros.map((t) => {
-          const saldo = t.facturado - t.cobrado;
+          // Negativo = el cliente tiene saldo a favor (hay que reintegrarle).
+          const saldo = t.facturado - t.notas - t.cobrado;
           return (
             <details key={`${t.tipo}:${t.id}`} className="card overflow-hidden">
               <summary className="cursor-pointer list-none px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -161,8 +163,13 @@ export default async function CuentaCorrientePage() {
                 <span className="text-sm text-slate-600">
                   Cobrado <b className="font-medium">{formatCurrency(t.cobrado)}</b>
                 </span>
-                <span className="text-sm font-medium text-slate-800">
-                  Saldo {formatCurrency(saldo)}
+                {t.notas > 0 && (
+                  <span className="text-sm text-slate-600">
+                    Notas de crédito <b className="font-medium">{formatCurrency(t.notas)}</b>
+                  </span>
+                )}
+                <span className={`text-sm font-medium ${saldo < -0.005 ? "text-red-700" : "text-slate-800"}`}>
+                  {saldo < -0.005 ? `A favor del cliente ${formatCurrency(-saldo)}` : `Saldo ${formatCurrency(saldo)}`}
                 </span>
                 <span className="text-xs text-slate-400 ml-auto">
                   {t.facturas.length} factura{t.facturas.length === 1 ? "" : "s"} — ver detalle
@@ -199,11 +206,12 @@ export default async function CuentaCorrientePage() {
                   facturas={[...t.facturas]
                     .sort((a, b) => (a.fecha_emision < b.fecha_emision ? 1 : -1))
                     .map((f) => {
-                      const cobradoFactura =
-                        (f.cobros ?? []).filter((c) => !c.anulado).reduce((acc, c) => acc + Number(c.monto), 0) +
-                        (f.notas_credito ?? [])
-                          .filter((n) => !n.anulado)
-                          .reduce((acc, n) => acc + Number(n.monto), 0);
+                      const cobradoFactura = (f.cobros ?? [])
+                        .filter((c) => !c.anulado)
+                        .reduce((acc, c) => acc + Number(c.monto), 0);
+                      const notasFactura = (f.notas_credito ?? [])
+                        .filter((n) => !n.anulado)
+                        .reduce((acc, n) => acc + Number(n.monto), 0);
                       return {
                         id: f.id,
                         numero_factura: f.numero_factura,
@@ -217,7 +225,7 @@ export default async function CuentaCorrientePage() {
                         fecha: f.fecha_emision,
                         total: Number(f.monto_total),
                         cobrado: cobradoFactura,
-                        saldo: Number(f.monto_total) - cobradoFactura,
+                        saldo: Number(f.monto_total) - notasFactura - cobradoFactura,
                         estadoLabel: ESTADOS_FACTURA.find((e) => e.value === f.estado)?.label ?? f.estado,
                         estadoClase: estadoFacturaBadgeClass(f.estado)
                       };

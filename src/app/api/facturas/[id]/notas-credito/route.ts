@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getUsuarioActualId } from "@/lib/auth/usuarioActual";
 import { registrarCambio } from "@/lib/historial";
-import { recalcularEstadoFactura, saldoPendienteFactura } from "@/lib/facturas";
+import { recalcularEstadoFactura } from "@/lib/facturas";
 import { periodoCerrado, ERROR_PERIODO_CERRADO } from "@/lib/cierrePeriodo";
 
 // POST /api/facturas/[id]/notas-credito -> ajusta el saldo pendiente de
@@ -25,7 +25,7 @@ export async function POST(
 
   const { data: factura, error: errorFactura } = await supabase
     .from("facturas")
-    .select("id, caso_id, numero_factura")
+    .select("id, caso_id, numero_factura, monto_total")
     .eq("id", params.id)
     .maybeSingle();
 
@@ -33,10 +33,20 @@ export async function POST(
     return NextResponse.json({ error: errorFactura?.message ?? "Factura no encontrada." }, { status: 404 });
   }
 
-  const saldoPendiente = await saldoPendienteFactura(params.id);
-  if (Number(monto) > saldoPendiente) {
+  // El tope es el total de la factura menos las notas ya emitidas, aunque ya
+  // esté cobrada: en ese caso queda un importe a reintegrar al cliente.
+  const { data: previas } = await supabase
+    .from("notas_credito")
+    .select("monto")
+    .eq("factura_id", params.id)
+    .eq("anulado", false);
+  const disponible = Math.max(
+    Number(factura.monto_total) - (previas ?? []).reduce((acc, n) => acc + Number(n.monto), 0),
+    0
+  );
+  if (Number(monto) > disponible + 0.005) {
     return NextResponse.json(
-      { error: `La nota de crédito no puede superar el saldo pendiente de la factura (${saldoPendiente}).` },
+      { error: `La nota de crédito no puede superar el total de la factura menos las notas ya emitidas (${disponible}).` },
       { status: 409 }
     );
   }

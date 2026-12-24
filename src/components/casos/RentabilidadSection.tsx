@@ -15,6 +15,7 @@ import {
   TipoReceptor
 } from "@/types/database";
 import { puedeAprobarMovimiento } from "@/lib/permisosFinancieros";
+import { aReintegrar, netoCobrado } from "@/lib/saldoFactura";
 import MovimientoPagadoToggle from "./MovimientoPagadoToggle";
 import FacturaCompaniaMovimiento from "./FacturaCompaniaMovimiento";
 
@@ -595,8 +596,9 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
     }
   }
 
-  // Ingresos = plata efectivamente cobrada (cobros + notas de crédito de
-  // las facturas de este caso), no lo devengado al cargar el movimiento.
+  // Ingresos = plata efectivamente cobrada de las facturas de este caso,
+  // menos lo que haya que reintegrar por notas de crédito (una nota de crédito
+  // no es plata que entra). No es lo devengado al cargar el movimiento.
   // Un ingreso sin facturar o facturado pero no cobrado todavía no suma
   // acá, aunque siga listado abajo como pendiente.
   // Solo pesos: mezclar montos en ARS y USD en el mismo total sería un
@@ -604,12 +606,11 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
   // por caja/moneda). Si hay algo en USD, se avisa aparte en vez de
   // sumarlo.
   const totalIngresos = (facturas ?? []).reduce((acc, f) => {
-    const cobradoFactura =
-      (f.cobros ?? [])
-        .filter((c) => !c.anulado && c.moneda === "ARS")
-        .reduce((a, c) => a + Number(c.monto), 0) +
-      (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((a, n) => a + Number(n.monto), 0);
-    return acc + cobradoFactura;
+    const cobradoFactura = (f.cobros ?? [])
+      .filter((c) => !c.anulado && c.moneda === "ARS")
+      .reduce((a, c) => a + Number(c.monto), 0);
+    const notas = (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((a, n) => a + Number(n.monto), 0);
+    return acc + netoCobrado(Number(f.monto_total), cobradoFactura, notas);
   }, 0);
   const totalIngresosUsd = (facturas ?? []).reduce(
     (acc, f) =>
@@ -1194,6 +1195,7 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
               .filter((n) => !n.anulado)
               .reduce((acc, n) => acc + Number(n.monto), 0);
             const saldo = f.monto_total - cobrado - acreditadoPorNotas;
+            const reintegro = aReintegrar(Number(f.monto_total), cobrado, acreditadoPorNotas);
             const anticiposDisponibles = anticiposDe(f);
             const tieneHistorialCobros = (f.cobros?.length ?? 0) > 0 || (f.notas_credito?.length ?? 0) > 0;
             return (
@@ -1233,7 +1235,12 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
                   {acreditadoPorNotas > 0 && (
                     <> · Notas de crédito: {formatCurrency(acreditadoPorNotas)}</>
                   )}{" "}
-                  · Saldo: {formatCurrency(saldo)}
+                  ·{" "}
+                  {reintegro > 0 ? (
+                    <span className="font-medium text-red-700">A reintegrar al cliente: {formatCurrency(reintegro)}</span>
+                  ) : (
+                    <>Saldo: {formatCurrency(saldo)}</>
+                  )}
                   {f.forma_pago && <> · {f.forma_pago}</>}
                 </div>
                 {(f.cuentas_pago ?? []).length > 0 && (
@@ -1333,7 +1340,10 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
                     ))}
                   </ul>
                 )}
-                {f.estado !== "cobrado_total" && (
+                {/* La nota de crédito también se puede emitir sobre una factura ya
+                    cobrada (queda un importe a reintegrar); cobrar o aplicar un
+                    anticipo, solo si falta cobrar. */}
+                {(f.estado !== "cobrado_total" || f.monto_total - acreditadoPorNotas > 0) && (
                   <div className="mt-2 space-y-2">
                     {cobroFacturaId === f.id && (
                       <div className="flex flex-wrap items-end gap-2">
@@ -1498,13 +1508,15 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
                     )}
                     {cobroFacturaId !== f.id && anticipoFacturaId !== f.id && notaFacturaId !== f.id && (
                       <div className="flex flex-wrap gap-3">
-                        <button
-                          className="text-xs text-brand-600 hover:underline"
-                          onClick={() => setCobroFacturaId(f.id)}
-                        >
-                          Registrar cobro
-                        </button>
-                        {anticiposDisponibles.length > 0 && (
+                        {f.estado !== "cobrado_total" && (
+                          <button
+                            className="text-xs text-brand-600 hover:underline"
+                            onClick={() => setCobroFacturaId(f.id)}
+                          >
+                            Registrar cobro
+                          </button>
+                        )}
+                        {f.estado !== "cobrado_total" && anticiposDisponibles.length > 0 && (
                           <button
                             className="text-xs text-brand-600 hover:underline"
                             onClick={() => setAnticipoFacturaId(f.id)}

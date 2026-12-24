@@ -207,10 +207,10 @@ export default async function SeguimientoFinancieroPage({
       const totalPagado = egresosPagados.reduce((acc, m) => acc + Number(m.monto), 0);
 
       const facturasConSaldo = c.facturas.map((f) => {
-        const cobrado =
-          f.cobros.filter((cob) => !cob.anulado).reduce((acc, cob) => acc + Number(cob.monto), 0) +
-          f.notas_credito.filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
-        return { ...f, cobrado, saldo: Number(f.monto_total) - cobrado };
+        // "Cobrado" es solo plata que entró; la nota de crédito achica el saldo.
+        const cobrado = f.cobros.filter((cob) => !cob.anulado).reduce((acc, cob) => acc + Number(cob.monto), 0);
+        const notas = f.notas_credito.filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
+        return { ...f, cobrado, saldo: Number(f.monto_total) - notas - cobrado };
       });
       const totalPendienteCobro = facturasConSaldo.reduce((acc, f) => acc + f.saldo, 0);
 

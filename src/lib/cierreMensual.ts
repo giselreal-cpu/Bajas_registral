@@ -1,3 +1,5 @@
+import { aReintegrar } from "@/lib/saldoFactura";
+
 // Cálculo del Cierre Mensual. Separa dos criterios para no contar nada dos
 // veces:
 //  - DEVENGADO (resultado): un comprobante pertenece al mes de su
@@ -389,6 +391,24 @@ export function calcularCierre(mes: string, datos: DatosCierre, declarados: Sald
         if (es) A3 += neto;
         else B3 += neto;
         linea(es ? "A" : "B", es ? "Cobrado antes del mes" : "Pagado antes del mes", a, a.monto, neto, "aplicado");
+      }
+      // Nota de crédito sobre un comprobante ya cobrado: lo cobrado de más se
+      // le reintegra al cliente, así que se resta de lo cobrado.
+      if (es) {
+        const cobros = apps.filter((x) => x.clase === clasePago && x.fecha <= hasta);
+        const devolver = r2(
+          aReintegrar(
+            c.monto_total,
+            suma(cobros, () => true),
+            suma(apps, (x) => x.clase === "nota_credito" && x.fecha <= hasta)
+          )
+        );
+        if (devolver > 0) {
+          const ultimo = [...cobros].sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1);
+          const neto = -netoDe(c, devolver, ultimo?.caja_pago_id ?? ultimo?.caja_id);
+          A1 += neto;
+          linea("A", "Cobrado en el mes", null, -devolver, neto, "aplicado");
+        }
       }
       if (pendienteBruto > 0) {
         const neto = netoDe(c, pendienteBruto);

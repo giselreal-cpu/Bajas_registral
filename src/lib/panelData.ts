@@ -4,6 +4,7 @@ import { EVENTO_CARGA_RUDAC, TIPOS_EVENTO, TIPO_BAJA_SOLO_INFORMES, esBajaPorRob
 import { SIN_DESARMADERO } from "@/lib/desarmaderoFiltro";
 import { obtenerIdsAnulados } from "@/lib/anulacion";
 import { diasHabilesTranscurridos } from "@/lib/feriados";
+import { netoCobrado } from "@/lib/saldoFactura";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { horasHabilesTranscurridas } from "@/lib/fechas";
 
@@ -684,13 +685,15 @@ export async function obtenerDatosPanel(filtros: PanelFiltros) {
   }[]) {
     // Solo pesos — mismo criterio que Liquidez, para no sumar ARS y USD
     // en el mismo total (ver 0052_moneda_movimientos.sql).
-    const cobrado =
-      (f.cobros ?? [])
-        .filter((c) => !c.anulado && c.moneda === "ARS")
-        .reduce((acc, c) => acc + Number(c.monto), 0) +
-      (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
+    const notas = (f.notas_credito ?? []).filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
+    const cobrado = netoCobrado(
+      Number(f.monto_total),
+      (f.cobros ?? []).filter((c) => !c.anulado && c.moneda === "ARS").reduce((acc, c) => acc + Number(c.monto), 0),
+      notas
+    );
     ingresosPorCaso.set(f.caso_id, (ingresosPorCaso.get(f.caso_id) ?? 0) + cobrado);
-    facturadoPorCaso.set(f.caso_id, (facturadoPorCaso.get(f.caso_id) ?? 0) + Number(f.monto_total));
+    // Facturado neto: las notas de crédito lo achican.
+    facturadoPorCaso.set(f.caso_id, (facturadoPorCaso.get(f.caso_id) ?? 0) + Math.max(Number(f.monto_total) - notas, 0));
     if (f.tipo_receptor === "desarmadero") {
       cobradoDesarmaderoPorCaso.set(
         f.caso_id,
