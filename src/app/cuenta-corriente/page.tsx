@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todasLasFilas } from "@/lib/todasLasFilas";
 import { aReintegrar } from "@/lib/saldoFactura";
 import { getUsuarioActual } from "@/lib/auth/usuarioActual";
 import { Anticipo, Cobro, EstadoFactura, ESTADOS_FACTURA, NotaCredito } from "@/types/database";
@@ -57,19 +58,21 @@ export default async function CuentaCorrientePage() {
   const supabase = createClient();
 
   const [
-    { data: facturas, error },
+    { data: facturas },
     { data: aseguradoras },
     { data: desarmaderos },
     { data: anticipos },
     { data: cajas },
     { data: cuentas }
   ] = await Promise.all([
-    supabase
-      .from("facturas")
-      .select(
-        "*, cobros(*), notas_credito(*), caso:casos(numero_siniestro, vehiculo:vehiculos(dominio, marca, modelo)), movimientos_caso(concepto:conceptos_movimiento(nombre))"
-      )
-      .order("fecha_emision", { ascending: false }),
+    todasLasFilas(
+      supabase
+        .from("facturas")
+        .select(
+          "*, cobros(*), notas_credito(*), caso:casos(numero_siniestro, vehiculo:vehiculos(dominio, marca, modelo)), movimientos_caso(concepto:conceptos_movimiento(nombre))"
+        )
+        .order("fecha_emision", { ascending: false })
+    ),
     supabase.from("aseguradoras").select("id, nombre"),
     supabase.from("desarmaderos").select("id, nombre"),
     supabase.from("anticipos").select("*"),
@@ -77,13 +80,6 @@ export default async function CuentaCorrientePage() {
     supabase.from("cuentas_contables").select("*").eq("imputable", true).order("codigo")
   ]);
 
-  if (error) {
-    return (
-      <div className="card p-4 text-sm text-red-600">
-        Error al cargar la cuenta corriente: {error.message}
-      </div>
-    );
-  }
 
   const nombreDe = (tipo: string, id: string) => {
     const lista = tipo === "compania" ? aseguradoras : desarmaderos;

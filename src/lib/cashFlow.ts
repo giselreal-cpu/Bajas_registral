@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todasLasFilas } from "@/lib/todasLasFilas";
 
 const SEMANAS_ADELANTE = 8;
 
@@ -58,21 +59,21 @@ export async function obtenerCashFlow(): Promise<DatosCashFlow> {
     { data: egresosPendientes }
   ] = await Promise.all([
     supabase.from("cajas").select("id, saldo_inicial").eq("activa", true),
-    supabase.from("cobros").select("monto, anticipo_id").eq("anulado", false),
-    supabase.from("anticipos").select("*"),
-    supabase
+    todasLasFilas(supabase.from("cobros").select("monto, anticipo_id").eq("anulado", false)),
+    todasLasFilas(supabase.from("anticipos").select("*")),
+    todasLasFilas(supabase
       .from("movimientos_caso")
       .select("monto, concepto:conceptos_movimiento(tipo)")
       .eq("aprobado", true)
       .eq("pagado", true)
-      .eq("anulado", false),
-    supabase.from("movimientos_generales").select("monto, tipo").eq("anulado", false),
-    supabase
+      .eq("anulado", false)),
+    todasLasFilas(supabase.from("movimientos_generales").select("monto, tipo").eq("anulado", false)),
+    todasLasFilas(supabase
       .from("facturas")
       .select(
         "id, monto_total, fecha_emision, fecha_vencimiento, cobros(monto, anulado), notas_credito(monto, anulado)"
       )
-      .neq("estado", "cobrado_total"),
+      .neq("estado", "cobrado_total")),
     // Solo egresos: un movimiento_caso pendiente de tipo "ingreso" (ej.
     // "Cobro al desarmadero") es plata que falta COBRAR, no pagar — ese
     // lado ya lo cubre el saldo de facturas de más abajo.

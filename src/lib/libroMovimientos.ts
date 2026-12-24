@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todasLasFilas } from "@/lib/todasLasFilas";
 import { MovimientoCaso, MovimientoGeneral } from "@/types/database";
 
 // Arma las filas del Libro de movimientos (compartido entre la página
@@ -89,7 +90,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   if (filtros.desde) query = query.gte("fecha", filtros.desde);
   if (filtros.hasta) query = query.lte("fecha", filtros.hasta);
 
-  const { data: movimientosRaw } = await query;
+  const { data: movimientosRaw } = await todasLasFilas(query);
   const movimientos = ((movimientosRaw ?? []) as unknown as MovimientoAdmin[]).filter(
     (m) => m.concepto?.tipo === "egreso"
   );
@@ -111,7 +112,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   if (filtros.desde) queryCobros = queryCobros.gte("fecha", filtros.desde);
   if (filtros.hasta) queryCobros = queryCobros.lte("fecha", filtros.hasta);
 
-  const { data: cobrosRaw } = await queryCobros;
+  const { data: cobrosRaw } = await todasLasFilas(queryCobros);
   const cobros = (cobrosRaw ?? []) as unknown as CobroAdmin[];
 
   // Anticipos: plata real recibida por adelantado (no atada todavía a
@@ -147,7 +148,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
   if (filtros.desde) queryAnticipos = queryAnticipos.gte("fecha", filtros.desde);
   if (filtros.hasta) queryAnticipos = queryAnticipos.lte("fecha", filtros.hasta);
 
-  const { data: anticiposRaw } = await queryAnticipos;
+  const { data: anticiposRaw } = await todasLasFilas(queryAnticipos);
   const anticipos = (anticiposRaw ?? []) as unknown as AnticipoAdmin[];
 
   const receptorIds = { compania: new Set<string>(), desarmadero: new Set<string>() };
@@ -177,7 +178,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     queryGenerales = queryGenerales.eq("cuenta_contable_id", filtros.cuenta_contable_id);
   if (filtros.desde) queryGenerales = queryGenerales.gte("fecha", filtros.desde);
   if (filtros.hasta) queryGenerales = queryGenerales.lte("fecha", filtros.hasta);
-  const { data: generalesRaw } = await queryGenerales;
+  const { data: generalesRaw } = await todasLasFilas(queryGenerales);
   const generales = (generalesRaw ?? []) as unknown as MovimientoGeneral[];
 
   // Transferencias internas entre cajas: cada una aparece como dos filas, la
@@ -205,7 +206,7 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
       .order("created_at", { ascending: true });
     if (filtros.desde) queryTransferencias = queryTransferencias.gte("fecha", filtros.desde);
     if (filtros.hasta) queryTransferencias = queryTransferencias.lte("fecha", filtros.hasta);
-    const { data: transferenciasRaw } = await queryTransferencias;
+    const { data: transferenciasRaw } = await todasLasFilas(queryTransferencias);
     transferencias = (transferenciasRaw ?? []) as unknown as TransferenciaLibro[];
   }
   const filasTransferencias: FilaLibro[] = transferencias.flatMap((t) => {

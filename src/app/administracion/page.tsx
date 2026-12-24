@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { todasLasFilas } from "@/lib/todasLasFilas";
 import { createClient } from "@/lib/supabase/server";
 import { getUsuarioActual } from "@/lib/auth/usuarioActual";
 import MovimientosGeneralesSection from "@/components/administracion/MovimientosGeneralesSection";
@@ -111,11 +112,11 @@ export default async function AdministracionPage({
     { data: generalesLiquidezRaw },
     { data: transferenciasLiquidezRaw }
   ] = await Promise.all([
-    queryLiquidez,
-    queryCobrosLiquidez,
-    queryAnticiposLiquidez,
-    queryLiquidezGenerales,
-    queryLiquidezTransferencias
+    todasLasFilas(queryLiquidez),
+    todasLasFilas(queryCobrosLiquidez),
+    todasLasFilas(queryAnticiposLiquidez),
+    todasLasFilas(queryLiquidezGenerales),
+    todasLasFilas(queryLiquidezTransferencias)
   ]);
   const movsLiquidez = [
     ...((movsLiquidezRaw ?? []) as unknown as {
@@ -192,17 +193,21 @@ export default async function AdministracionPage({
   }[] = [];
   if (reporte === "cuentas") {
     const [{ data: movCuentas }, { data: genCuentas }] = await Promise.all([
-      supabase
-        .from("movimientos_caso")
-        .select("cuenta_contable_id, monto, moneda")
-        .eq("aprobado", true)
-        .eq("anulado", false)
-        .not("cuenta_contable_id", "is", null),
-      supabase
-        .from("movimientos_generales")
-        .select("cuenta_contable_id, monto, moneda")
-        .eq("anulado", false)
-        .not("cuenta_contable_id", "is", null)
+      todasLasFilas(
+        supabase
+          .from("movimientos_caso")
+          .select("cuenta_contable_id, monto, moneda")
+          .eq("aprobado", true)
+          .eq("anulado", false)
+          .not("cuenta_contable_id", "is", null)
+      ),
+      todasLasFilas(
+        supabase
+          .from("movimientos_generales")
+          .select("cuenta_contable_id, monto, moneda")
+          .eq("anulado", false)
+          .not("cuenta_contable_id", "is", null)
+      )
     ]);
 
     const acumulado = new Map<string, { montoArs: number; montoUsd: number; cantidad: number }>();

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { todasLasFilas } from "@/lib/todasLasFilas";
 import { createClient } from "@/lib/supabase/server";
 
 // GET /api/presupuestos/real?mes=AAAA-MM -> lo efectivamente cargado
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
   const hasta = new Date(anio, mesNum, 1).toISOString().slice(0, 10);
 
   const [{ data: movCuentas }, { data: genCuentas }] = await Promise.all([
-    supabase
+    todasLasFilas(supabase
       .from("movimientos_caso")
       .select("cuenta_contable_id, monto, moneda")
       .eq("aprobado", true)
@@ -26,15 +27,15 @@ export async function GET(request: NextRequest) {
       .eq("moneda", "ARS")
       .not("cuenta_contable_id", "is", null)
       .gte("fecha", desde)
-      .lt("fecha", hasta),
-    supabase
+      .lt("fecha", hasta)),
+    todasLasFilas(supabase
       .from("movimientos_generales")
       .select("cuenta_contable_id, monto, moneda")
       .eq("anulado", false)
       .eq("moneda", "ARS")
       .not("cuenta_contable_id", "is", null)
       .gte("fecha", desde)
-      .lt("fecha", hasta)
+      .lt("fecha", hasta))
   ]);
 
   const real: Record<string, number> = {};
