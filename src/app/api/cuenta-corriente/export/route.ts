@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       total: f.monto_total,
       cobrado,
       notas_credito: acreditadoPorNotas,
-      saldo: f.monto_total - cobrado - acreditadoPorNotas,
+      saldo: Math.max(f.monto_total - cobrado - acreditadoPorNotas, 0),
       estado: ESTADOS_FACTURA.find((e) => e.value === f.estado)?.label ?? f.estado,
       detalle_cobros: detalleCobros,
       detalle_notas_credito: detalleNotas

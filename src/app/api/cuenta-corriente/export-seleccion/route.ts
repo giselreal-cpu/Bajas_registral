@@ -83,7 +83,8 @@ export async function GET(request: NextRequest) {
         .join(" "),
       valor_infoauto: valorInfoauto ?? "",
       porcentaje,
-      saldo: Number(f.monto_total) - cobrado
+      // Lo cobrado de más es saldo a favor del cliente: no es saldo de la factura.
+      saldo: Math.max(Number(f.monto_total) - cobrado, 0)
     };
   });
 

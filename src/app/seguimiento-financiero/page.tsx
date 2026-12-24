@@ -210,7 +210,8 @@ export default async function SeguimientoFinancieroPage({
         // "Cobrado" es solo plata que entró; la nota de crédito achica el saldo.
         const cobrado = f.cobros.filter((cob) => !cob.anulado).reduce((acc, cob) => acc + Number(cob.monto), 0);
         const notas = f.notas_credito.filter((n) => !n.anulado).reduce((acc, n) => acc + Number(n.monto), 0);
-        return { ...f, cobrado, saldo: Number(f.monto_total) - notas - cobrado };
+        // Lo cobrado de más (saldo a favor del cliente) no resta de lo pendiente.
+        return { ...f, cobrado, saldo: Math.max(Number(f.monto_total) - notas - cobrado, 0) };
       });
       const totalPendienteCobro = facturasConSaldo.reduce((acc, f) => acc + f.saldo, 0);
 

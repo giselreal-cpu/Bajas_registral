@@ -58,8 +58,8 @@ export async function obtenerCashFlow(): Promise<DatosCashFlow> {
     { data: egresosPendientes }
   ] = await Promise.all([
     supabase.from("cajas").select("id, saldo_inicial").eq("activa", true),
-    supabase.from("cobros").select("monto").eq("anulado", false),
-    supabase.from("anticipos").select("monto"),
+    supabase.from("cobros").select("monto, anticipo_id").eq("anulado", false),
+    supabase.from("anticipos").select("*"),
     supabase
       .from("movimientos_caso")
       .select("monto, concepto:conceptos_movimiento(tipo)")
@@ -89,8 +89,10 @@ export async function obtenerCashFlow(): Promise<DatosCashFlow> {
   // Administración, sin filtro de fecha ni de caja puntual).
   const saldoInicial = (cajas ?? []).reduce((acc, c) => acc + Number(c.saldo_inicial), 0);
   const totalCobrado =
-    (cobrosPagados ?? []).reduce((acc, c) => acc + Number(c.monto), 0) +
-    (anticipos ?? []).reduce((acc, a) => acc + Number(a.monto), 0);
+    // Lo "cobrado" con un anticipo no es plata nueva (ya se contó al recibir el
+    // anticipo), y un saldo a favor por nota de crédito tampoco.
+    (cobrosPagados ?? []).filter((c) => !c.anticipo_id).reduce((acc, c) => acc + Number(c.monto), 0) +
+    (anticipos ?? []).filter((a) => !a.factura_origen_id).reduce((acc, a) => acc + Number(a.monto), 0);
   const totalMovsPagados = (
     (movsPagados ?? []) as unknown as { monto: number; concepto: { tipo: string } | null }[]
   ).reduce((acc, m) => acc + (m.concepto?.tipo === "egreso" ? -Number(m.monto) : Number(m.monto)), 0);

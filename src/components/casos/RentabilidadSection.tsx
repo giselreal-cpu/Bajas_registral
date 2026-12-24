@@ -124,6 +124,8 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
   }
 
   async function loadFacturas() {
+    // Cobros y notas de crédito cambian los saldos a favor: se recargan juntos.
+    loadAnticipos();
     const res = await fetch(`/api/casos/${casoId}/facturas`);
     const json = await res.json();
     if (res.ok) setFacturas(json.data);
@@ -155,7 +157,6 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
       .then((j) => setCuentas(j.data ?? []));
     loadMovimientos();
     loadFacturas();
-    loadAnticipos();
     if (caso.aseguradora_id) {
       fetch(`/api/aseguradoras/${caso.aseguradora_id}/comercial`)
         .then((r) => r.json())
@@ -1196,6 +1197,8 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
               .reduce((acc, n) => acc + Number(n.monto), 0);
             const saldo = f.monto_total - cobrado - acreditadoPorNotas;
             const reintegro = aReintegrar(Number(f.monto_total), cobrado, acreditadoPorNotas);
+            // Lo cobrado de más ya quedó como saldo a favor del cliente (0080).
+            const saldoAFavor = [...anticiposCompania, ...anticiposDesarmadero].find((a) => a.factura_origen_id === f.id);
             const anticiposDisponibles = anticiposDe(f);
             const tieneHistorialCobros = (f.cobros?.length ?? 0) > 0 || (f.notas_credito?.length ?? 0) > 0;
             return (
@@ -1236,7 +1239,12 @@ export default function RentabilidadSection({ casoId, caso, esAdministrador, rol
                     <> · Notas de crédito: {formatCurrency(acreditadoPorNotas)}</>
                   )}{" "}
                   ·{" "}
-                  {reintegro > 0 ? (
+                  {reintegro > 0 && saldoAFavor ? (
+                    <span className="font-medium text-red-700">
+                      Saldo a favor del cliente: {formatCurrency(reintegro)} (pendiente de imputar{" "}
+                      {formatCurrency(saldoAFavor.saldo_disponible)})
+                    </span>
+                  ) : reintegro > 0 ? (
                     <span className="font-medium text-red-700">A reintegrar al cliente: {formatCurrency(reintegro)}</span>
                   ) : (
                     <>Saldo: {formatCurrency(saldo)}</>

@@ -3,6 +3,7 @@ import { errorDeFechas } from "@/lib/validarFechas";
 import { createClient } from "@/lib/supabase/server";
 import { registrarCambio } from "@/lib/historial";
 import { recalcularEstadoFactura, obtenerCuentaContableDeFactura } from "@/lib/facturas";
+import { sincronizarSaldoAFavor } from "@/lib/saldoAFavor";
 import { obtenerCajaPesosId, obtenerMonedaCaja } from "@/lib/cajaPesos";
 import { periodoCerrado, ERROR_PERIODO_CERRADO } from "@/lib/cierrePeriodo";
 
@@ -74,6 +75,7 @@ export async function POST(
   }
 
   const nuevoEstado = await recalcularEstadoFactura(params.id);
+  await sincronizarSaldoAFavor(params.id);
 
   await registrarCambio(
     factura.caso_id,

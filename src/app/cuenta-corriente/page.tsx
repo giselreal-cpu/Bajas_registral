@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { aReintegrar } from "@/lib/saldoFactura";
 import { getUsuarioActual } from "@/lib/auth/usuarioActual";
 import { Anticipo, Cobro, EstadoFactura, ESTADOS_FACTURA, NotaCredito } from "@/types/database";
 import AnticipoForm from "@/components/cuentaCorriente/AnticipoForm";
@@ -120,6 +121,17 @@ export default async function CuentaCorrientePage() {
     entrada.facturas.push(f);
   }
 
+  // Parte cobrada de más de una factura que ya está como saldo a favor.
+  const conSaldoAFavor = new Set(
+    ((anticipos ?? []) as { factura_origen_id?: string | null }[]).map((a) => a.factura_origen_id).filter(Boolean)
+  );
+  const vigente = (lista: { monto: number; anulado: boolean }[] | null | undefined) =>
+    (lista ?? []).filter((x) => !x.anulado).reduce((acc, x) => acc + Number(x.monto), 0);
+  function reintegroTrasladado(f: FacturaConDetalle): number {
+    if (!conSaldoAFavor.has(f.id)) return 0;
+    return aReintegrar(Number(f.monto_total), vigente(f.cobros), vigente(f.notas_credito));
+  }
+
   const terceros = Array.from(resumenPorTercero.values()).sort(
     (a, b) => b.facturado - b.notas - b.cobrado - (a.facturado - a.notas - a.cobrado)
   );
@@ -148,8 +160,14 @@ export default async function CuentaCorrientePage() {
 
       <div className="space-y-3">
         {terceros.map((t) => {
-          // Negativo = el cliente tiene saldo a favor (hay que reintegrarle).
-          const saldo = t.facturado - t.notas - t.cobrado;
+          // Lo cobrado de más que ya pasó a saldo a favor no se resta otra vez
+          // acá: figura aparte, como pendiente de imputar. Negativo = a favor
+          // sin trasladar todavía.
+          const trasladado = t.facturas.reduce((acc, f) => acc + reintegroTrasladado(f), 0);
+          const saldo = t.facturado - t.notas - t.cobrado + trasladado;
+          const aFavorPendiente = anticiposDisponiblesDe(t.tipo, t.id)
+            .filter((a) => a.factura_origen_id)
+            .reduce((acc, a) => acc + Number(a.saldo_disponible), 0);
           return (
             <details key={`${t.tipo}:${t.id}`} className="card overflow-hidden">
               <summary className="cursor-pointer list-none px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -171,6 +189,11 @@ export default async function CuentaCorrientePage() {
                 <span className={`text-sm font-medium ${saldo < -0.005 ? "text-red-700" : "text-slate-800"}`}>
                   {saldo < -0.005 ? `A favor del cliente ${formatCurrency(-saldo)}` : `Saldo ${formatCurrency(saldo)}`}
                 </span>
+                {aFavorPendiente > 0 && (
+                  <span className="text-sm font-medium text-red-700">
+                    Saldo a favor pendiente de imputar {formatCurrency(aFavorPendiente)}
+                  </span>
+                )}
                 <span className="text-xs text-slate-400 ml-auto">
                   {t.facturas.length} factura{t.facturas.length === 1 ? "" : "s"} — ver detalle
                 </span>
@@ -225,7 +248,7 @@ export default async function CuentaCorrientePage() {
                         fecha: f.fecha_emision,
                         total: Number(f.monto_total),
                         cobrado: cobradoFactura,
-                        saldo: Number(f.monto_total) - notasFactura - cobradoFactura,
+                        saldo: Number(f.monto_total) - notasFactura - cobradoFactura + reintegroTrasladado(f),
                         estadoLabel: ESTADOS_FACTURA.find((e) => e.value === f.estado)?.label ?? f.estado,
                         estadoClase: estadoFacturaBadgeClass(f.estado)
                       };

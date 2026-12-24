@@ -29,6 +29,13 @@ export async function PUT(
     return NextResponse.json({ error: errorExistente?.message ?? "Anticipo no encontrado." }, { status: 404 });
   }
 
+  if ((existente as { factura_origen_id?: string | null }).factura_origen_id) {
+    return NextResponse.json(
+      { error: "Este saldo a favor viene de una nota de crédito: se ajusta anulando la nota, no desde acá." },
+      { status: 409 }
+    );
+  }
+
   const nuevoMonto = "monto" in body ? Number(body.monto) : Number(existente.monto);
   if (!nuevoMonto || nuevoMonto <= 0) {
     return NextResponse.json({ error: "Cargá un monto válido." }, { status: 400 });

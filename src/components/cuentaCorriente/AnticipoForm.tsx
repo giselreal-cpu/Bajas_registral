@@ -126,9 +126,10 @@ export default function AnticipoForm({ tipo, receptorId, saldoDisponible, antici
                   {usado > 0 ? `usado ${formatCurrency(usado)} · disponible ${formatCurrency(Number(a.saldo_disponible))}` : "sin usar"}
                 </span>
                 {a.observacion && <span className="text-slate-400">{a.observacion}</span>}
+                {/* El saldo a favor de una nota de crédito se ajusta desde la nota. */}
                 <button
                   type="button"
-                  className="text-brand-600 hover:underline"
+                  className={a.factura_origen_id ? "hidden" : "text-brand-600 hover:underline"}
                   onClick={() => empezarEdicion(a)}
                 >
                   Editar

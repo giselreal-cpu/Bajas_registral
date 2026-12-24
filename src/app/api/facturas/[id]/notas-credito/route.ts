@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getUsuarioActualId } from "@/lib/auth/usuarioActual";
 import { registrarCambio } from "@/lib/historial";
 import { recalcularEstadoFactura } from "@/lib/facturas";
+import { sincronizarSaldoAFavor } from "@/lib/saldoAFavor";
 import { periodoCerrado, ERROR_PERIODO_CERRADO } from "@/lib/cierrePeriodo";
 
 // POST /api/facturas/[id]/notas-credito -> ajusta el saldo pendiente de
@@ -75,6 +76,8 @@ export async function POST(
   }
 
   const nuevoEstado = await recalcularEstadoFactura(params.id);
+  // Si ya estaba cobrada, lo cobrado de más queda como saldo a favor.
+  await sincronizarSaldoAFavor(params.id);
 
   await registrarCambio(
     factura.caso_id,

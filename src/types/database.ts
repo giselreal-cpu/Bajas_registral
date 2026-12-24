@@ -479,6 +479,8 @@ export interface NotaCredito {
 
 export interface Anticipo {
   id: string;
+  // Saldo a favor generado por una nota de crédito sobre esa factura (0080).
+  factura_origen_id?: string | null;
   tipo_receptor: TipoReceptor;
   receptor_id: string;
   monto: number;

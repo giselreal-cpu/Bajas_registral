@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { registrarCambio } from "@/lib/historial";
 import { recalcularEstadoFactura } from "@/lib/facturas";
+import { motivoNoSePuedeAnular, sincronizarSaldoAFavor } from "@/lib/saldoAFavor";
 import { getUsuarioActual } from "@/lib/auth/usuarioActual";
 import { periodoCerrado, ERROR_PERIODO_CERRADO } from "@/lib/cierrePeriodo";
 
@@ -48,6 +49,11 @@ export async function DELETE(
     return NextResponse.json({ error: ERROR_PERIODO_CERRADO }, { status: 409 });
   }
 
+  const bloqueo = await motivoNoSePuedeAnular(params.id, { cobroId: params.cobroId });
+  if (bloqueo) {
+    return NextResponse.json({ error: bloqueo }, { status: 409 });
+  }
+
   const { data: factura } = await supabase
     .from("facturas")
     .select("caso_id, numero_factura")
@@ -82,6 +88,7 @@ export async function DELETE(
   }
 
   const nuevoEstado = await recalcularEstadoFactura(params.id);
+  await sincronizarSaldoAFavor(params.id);
 
   if (factura) {
     await registrarCambio(
