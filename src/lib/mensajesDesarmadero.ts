@@ -4,28 +4,29 @@
 import { esBajaDigital } from "@/lib/tipoBaja";
 
 interface DatosMensaje {
-  numeroSiniestro: string;
   dominio: string | null | undefined;
   marca?: string | null;
   modelo?: string | null;
+  anio?: number | string | null;
   tipoBaja?: string | null;
   enlace: string;
 }
 
-// "VOLKSWAGEN GOL TREND 1.6"; si el vehículo no tiene marca ni modelo, el
-// número de siniestro.
+// Al desarmadero la unidad se le nombra por marca, modelo y año (nunca por el
+// número de siniestro, que a él no le dice nada).
+const limpio = (x: number | string | null | undefined) => String(x ?? "").trim();
+
+// "VOLKSWAGEN GOL TREND 1.6 2017"; los datos que falten se omiten.
 function descripcionVehiculo(d: DatosMensaje): string {
-  const texto = [d.marca, d.modelo]
-    .map((x) => (x ?? "").trim())
-    .filter(Boolean)
-    .join(" ");
-  return texto || d.numeroSiniestro;
+  return [d.marca, d.modelo, d.anio].map(limpio).filter(Boolean).join(" ");
 }
 
 // Primer aviso: llega un vehículo.
 export function mensajeLlegaVehiculo(d: DatosMensaje): string {
+  const modeloAnio = [d.modelo, d.anio].map(limpio).filter(Boolean).join(" ");
   return [
-    `Te llega un vehículo por el caso ${d.numeroSiniestro}.`,
+    `Te llega un vehículo ${limpio(d.marca)}`.trim(),
+    ...(modeloAnio ? ["Modelo", modeloAnio] : []),
     `Dominio: ${d.dominio ?? "—"}`,
     `Podés seguir el estado del trámite acá: ${d.enlace}`
   ].join("\n");
@@ -41,7 +42,7 @@ export function mensajeDocumentacionLista(d: DatosMensaje): string {
   if (esBajaDigital(d.tipoBaja)) {
     return [
       "⚠️ *FALTA FIRMAR Y LA CARGA EN RUDAC*",
-      `Vehículo: ${descripcionVehiculo(d)}`,
+      `Vehículo: ${descripcionVehiculo(d) || "—"}`,
       `Dominio: ${d.dominio ?? "—"}`,
       "",
       "✅ El *IPV ya está FIRMADO POR EL TITULAR* y el resto de la documentación está lista.",
@@ -56,7 +57,7 @@ export function mensajeDocumentacionLista(d: DatosMensaje): string {
     ].join("\n");
   }
   return [
-    `Ya tenés la documentación por el caso ${descripcionVehiculo(d)}. Podés cargarla en el sistema del RUDAC, o bien revisar la documentación y completar la carga desde el enlace.`,
+    `Ya tenés la documentación del vehículo ${descripcionVehiculo(d) || d.dominio || ""}. Podés cargarla en el sistema del RUDAC, o bien revisar la documentación y completar la carga desde el enlace.`,
     `Dominio: ${d.dominio ?? "—"}`,
     d.enlace
   ].join("\n");

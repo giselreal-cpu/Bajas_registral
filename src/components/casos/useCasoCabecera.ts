@@ -255,10 +255,10 @@ export function useCasoCabecera({ caso, registros, soloLectura }: CasoCabeceraPr
   const enlaceDesarmadero = origin ? `${origin}/d/${caso.token_desarmadero}` : "";
 
   const datosMensajeDesarmadero = {
-    numeroSiniestro: caso.numero_siniestro,
     dominio: caso.vehiculo?.dominio,
     marca: caso.vehiculo?.marca,
     modelo: caso.vehiculo?.modelo,
+    anio: caso.vehiculo?.anio,
     tipoBaja: caso.tipo_baja?.nombre,
     enlace: enlaceDesarmadero
   };
