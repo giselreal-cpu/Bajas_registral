@@ -4,6 +4,7 @@ import {
   asuntoYCuerpo,
   destinatariosDisponibles,
   llevaInformeDominio,
+  nombreDePila,
   normalizarEmails
 } from "../email/notificacionesCaso";
 import { extensionPorContenido, nombreAdjunto, urlDescargaDirecta } from "../email/adjuntosInformeDominio";
@@ -78,6 +79,35 @@ describe("informe de dominio adjunto para la compañía", () => {
     });
     expect(text).toContain("Informe de dominio (comprobante del estado de la unidad):\nhttps://drive.google.com/file/d/1/view");
     expect(text).not.toContain("Adjuntamos");
+  });
+});
+
+describe("inicio de trámite para el asegurado", () => {
+  const conNombre = { ...caso, asegurado: { nombre: "GOMEZ, MARIA LAURA", email: "a@x.com" } } as CasoConRelaciones;
+
+  it("explica que se lo contacta 24 hs después de recibir el informe de dominio", () => {
+    const { subject, text } = asuntoYCuerpo("ingreso_caso", conNombre, "asegurado");
+    expect(subject).toBe("Iniciamos el trámite de baja de su vehículo · Dominio AB123CD");
+    expect(text).toContain("Hola Maria Laura,");
+    expect(text).toContain("Recibimos su caso de Allianz");
+    expect(text).toContain("informe de dominio");
+    expect(text).toContain("dentro de las 24 hs hábiles siguientes");
+    expect(text).toContain("No es necesario que se comunique");
+    expect(text).toContain("oltra.gestion.integral@gmail.com");
+  });
+
+  it("el tramitador y el productor siguen recibiendo el aviso de siempre", () => {
+    for (const d of ["tramitador", "productor"] as const) {
+      const { subject, text } = asuntoYCuerpo("ingreso_caso", conNombre, d);
+      expect(subject).toContain("Inicio de trámite");
+      expect(text).not.toContain("No es necesario que se comunique");
+    }
+  });
+
+  it("no inventa un nombre cuando no hay coma (empresas)", () => {
+    expect(nombreDePila("TRANSPORTES DEL SUR SA")).toBe("");
+    const empresa = { ...caso, asegurado: { nombre: "TRANSPORTES DEL SUR SA" } } as CasoConRelaciones;
+    expect(asuntoYCuerpo("ingreso_caso", empresa, "asegurado").text.startsWith("Hola,\n")).toBe(true);
   });
 });
 

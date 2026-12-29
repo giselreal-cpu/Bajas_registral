@@ -1,5 +1,6 @@
 import { CasoConRelaciones } from "@/types/database";
 import { esSoloInformes } from "@/lib/eventosBitacora";
+import { EMAIL_CONTACTO } from "@/lib/contacto";
 
 export type TipoNotificacion =
   | "ingreso_caso"
@@ -73,6 +74,48 @@ const TITULOS: Record<TipoNotificacion, string> = {
   cierre_caso: "Caso cerrado"
 };
 
+// "GOMEZ, MARIA LAURA" -> "Maria Laura". Sin coma (empresas u otro
+// formato) no se adivina: se saluda sin nombre.
+export function nombreDePila(nombreCompleto: string | null | undefined): string {
+  const despuesDeLaComa = (nombreCompleto ?? "").split(",")[1]?.trim() ?? "";
+  return despuesDeLaComa
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(" ");
+}
+
+// Aviso de inicio de trámite para el asegurado. Le deja claro que no hace falta
+// que se comunique: primero tiene que llegar el informe de dominio del registro
+// y después lo contactamos.
+function inicioParaAsegurado(caso: CasoConRelaciones): { subject: string; text: string } {
+  const dominio = caso.vehiculo?.dominio ?? "s/d";
+  const nombre = nombreDePila(caso.asegurado?.nombre);
+  const compania = caso.aseguradora?.nombre;
+  const origen = compania ? `Recibimos su caso de ${compania} y ya iniciamos` : "Ya iniciamos";
+  return {
+    subject: `Iniciamos el trámite de baja de su vehículo · Dominio ${dominio}`,
+    text: [
+      nombre ? `Hola ${nombre},` : "Hola,",
+      "",
+      `${origen} el trámite de baja registral de su vehículo dominio ${dominio} (Siniestro N° ${caso.numero_siniestro}). En Oltra Gestión Integral nos ocupamos de acompañarle en todo el proceso.`,
+      "",
+      "¿Qué pasa ahora?",
+      "1. Solicitamos al Registro Automotor el informe de dominio de su vehículo. El Registro suele demorar entre 48 y 72 hs hábiles en emitirlo.",
+      "2. Una vez que lo recibamos, dentro de las 24 hs hábiles siguientes nos vamos a comunicar con usted para explicarle los próximos pasos y la documentación necesaria.",
+      "",
+      "No es necesario que se comunique con nosotros mientras tanto: su caso ya está en marcha y nosotros le vamos a contactar.",
+      "",
+      `Si quiere dejarnos algún dato o consulta, puede escribirnos a ${EMAIL_CONTACTO}.`,
+      "",
+      "Gracias por su confianza.",
+      "Saludos cordiales,",
+      "Oltra Gestión Integral"
+    ].join("\n")
+  };
+}
+
 export const TEXTO_INFORME_ADJUNTO =
   "Adjuntamos el informe de dominio, como comprobante del estado de la unidad.";
 
@@ -84,6 +127,10 @@ export function asuntoYCuerpo(
   // `enlacesInforme`: informes que no se pudieron adjuntar y van como enlace.
   opciones: { conInformeAdjunto?: boolean; enlacesInforme?: string[] } = {}
 ): { subject: string; text: string } {
+  // "Solo Informes" no es un trámite de baja: conserva el aviso general.
+  if (tipo === "ingreso_caso" && destinatario === "asegurado" && !esSoloInformes(caso.tipo_baja?.nombre)) {
+    return inicioParaAsegurado(caso);
+  }
   const dominio = caso.vehiculo?.dominio ?? "s/d";
   const numero = caso.numero_siniestro;
   const aseguradora = caso.aseguradora?.nombre ?? "s/d";
