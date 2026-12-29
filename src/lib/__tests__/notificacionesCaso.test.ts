@@ -85,14 +85,16 @@ describe("informe de dominio adjunto para la compañía", () => {
 describe("inicio de trámite para el asegurado", () => {
   const conNombre = { ...caso, asegurado: { nombre: "GOMEZ, MARIA LAURA", email: "a@x.com" } } as CasoConRelaciones;
 
-  it("explica que se lo contacta 24 hs después de recibir el informe de dominio", () => {
+  it("anticipa el contacto dentro de las 24 hs, haya llegado o no el informe", () => {
     const { subject, text } = asuntoYCuerpo("ingreso_caso", conNombre, "asegurado");
     expect(subject).toBe("Iniciamos el trámite de baja de su vehículo · Dominio AB123CD");
     expect(text).toContain("Hola Maria Laura,");
     expect(text).toContain("Recibimos su caso de Allianz");
     expect(text).toContain("informe de dominio");
-    expect(text).toContain("dentro de las 24 hs hábiles siguientes");
-    expect(text).toContain("No es necesario que se comunique");
+    expect(text).toContain("En el transcurso de las próximas 24 hs hábiles");
+    expect(text).toContain("aun si el informe todavía no hubiera llegado");
+    expect(text).toContain("48 y 72 hs hábiles");
+    expect(text).not.toContain("No es necesario que se comunique");
     expect(text).toContain("oltra.gestion.integral@gmail.com");
   });
 
@@ -100,7 +102,7 @@ describe("inicio de trámite para el asegurado", () => {
     for (const d of ["tramitador", "productor"] as const) {
       const { subject, text } = asuntoYCuerpo("ingreso_caso", conNombre, d);
       expect(subject).toContain("Inicio de trámite");
-      expect(text).not.toContain("No es necesario que se comunique");
+      expect(text).not.toContain("En el transcurso de las próximas 24 hs");
     }
   });
 

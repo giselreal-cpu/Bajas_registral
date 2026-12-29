@@ -86,9 +86,10 @@ export function nombreDePila(nombreCompleto: string | null | undefined): string 
     .join(" ");
 }
 
-// Aviso de inicio de trámite para el asegurado. Le deja claro que no hace falta
-// que se comunique: primero tiene que llegar el informe de dominio del registro
-// y después lo contactamos.
+// Aviso de inicio de trámite para el asegurado. Le anticipa que lo vamos a
+// contactar dentro de las 24 hs hábiles, haya llegado o no el informe de dominio
+// (suele demorar 48 a 72 hs), para ir adelantando la información. El tono es
+// informativo: no se le pide que no se comunique.
 function inicioParaAsegurado(caso: CasoConRelaciones): { subject: string; text: string } {
   const dominio = caso.vehiculo?.dominio ?? "s/d";
   const nombre = nombreDePila(caso.asegurado?.nombre);
@@ -102,10 +103,10 @@ function inicioParaAsegurado(caso: CasoConRelaciones): { subject: string; text: 
       `${origen} el trámite de baja registral de su vehículo dominio ${dominio} (Siniestro N° ${caso.numero_siniestro}). En Oltra Gestión Integral nos ocupamos de acompañarle en todo el proceso.`,
       "",
       "¿Qué pasa ahora?",
-      "1. Solicitamos al Registro Automotor el informe de dominio de su vehículo. El Registro suele demorar entre 48 y 72 hs hábiles en emitirlo.",
-      "2. Una vez que lo recibamos, dentro de las 24 hs hábiles siguientes nos vamos a comunicar con usted para explicarle los próximos pasos y la documentación necesaria.",
+      "1. Solicitamos al Registro Automotor el informe de dominio de su vehículo, que suele demorar entre 48 y 72 hs hábiles en emitirse.",
+      "2. En el transcurso de las próximas 24 hs hábiles nos vamos a comunicar con usted para adelantarle la información sobre los próximos pasos y la documentación necesaria, aun si el informe todavía no hubiera llegado.",
       "",
-      "No es necesario que se comunique con nosotros mientras tanto: su caso ya está en marcha y nosotros le vamos a contactar.",
+      "Su caso ya está en marcha y le vamos a mantener al tanto de cada avance.",
       "",
       `Si quiere dejarnos algún dato o consulta, puede escribirnos a ${EMAIL_CONTACTO}.`,
       "",
