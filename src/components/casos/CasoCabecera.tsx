@@ -1,7 +1,7 @@
 "use client";
 
 import TramitadorSelect from "./TramitadorSelect";
-import { ESTADOS, RAMAS } from "@/types/database";
+import { ESTADOS, RAMAS, TIPOS_VEHICULO } from "@/types/database";
 import { estadoBadgeClass } from "@/lib/estadoBadge";
 import { CasoCabeceraProps, formatCurrency, useCasoCabecera } from "./useCasoCabecera";
 import SelectorNotificacion from "./SelectorNotificacion";
@@ -520,6 +520,21 @@ export default function CasoCabecera(props: CasoCabeceraProps) {
               />
             ) : (
               caso.vehiculo?.anio || "—"
+            )}
+          </Field>
+
+          <Field label="Tipo de unidad">
+            {editing ? (
+              <select className="input" value={form.vehiculo_tipo} onChange={(e) => update("vehiculo_tipo", e.target.value)}>
+                <option value="">Sin elegir</option>
+                {TIPOS_VEHICULO.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              caso.vehiculo?.tipo_vehiculo ?? <span className="text-amber-700">Sin cargar</span>
             )}
           </Field>
 

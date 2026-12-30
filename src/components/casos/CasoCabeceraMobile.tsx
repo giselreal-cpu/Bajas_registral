@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ESTADOS, RAMAS } from "@/types/database";
+import { ESTADOS, RAMAS, TIPOS_VEHICULO } from "@/types/database";
 import { estadoBadgeClass } from "@/lib/estadoBadge";
 import { CasoCabeceraProps, formatCurrency, useCasoCabecera } from "./useCasoCabecera";
 import TramitadorSelect from "./TramitadorSelect";
@@ -448,6 +448,20 @@ export default function CasoCabeceraMobile(props: CasoCabeceraProps) {
               />
             ) : (
               caso.vehiculo?.anio || "—"
+            )}
+          </Row>
+          <Row label="Tipo de unidad">
+            {editing ? (
+              <select className="mv-input" value={form.vehiculo_tipo} onChange={(e) => update("vehiculo_tipo", e.target.value)}>
+                <option value="">Sin elegir</option>
+                {TIPOS_VEHICULO.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              caso.vehiculo?.tipo_vehiculo ?? "Sin cargar"
             )}
           </Row>
           <Row label="Desarmadero" last={!(!soloLectura && !editing && caso.desarmadero_id)}>

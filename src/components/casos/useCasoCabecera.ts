@@ -42,6 +42,7 @@ function formDesdeCaso(caso: CasoConRelaciones) {
     vehiculo_marca: caso.vehiculo?.marca ?? "",
     vehiculo_modelo: caso.vehiculo?.modelo ?? "",
     vehiculo_anio: caso.vehiculo?.anio ?? "",
+    vehiculo_tipo: caso.vehiculo?.tipo_vehiculo ?? "",
     numero_poliza: caso.numero_poliza ?? "",
     aseguradora_id: caso.aseguradora_id,
     rama: caso.rama ?? "",
@@ -152,7 +153,8 @@ export function useCasoCabecera({ caso, registros, soloLectura }: CasoCabeceraPr
           dominio: form.vehiculo_dominio.toUpperCase(),
           marca: form.vehiculo_marca || null,
           modelo: form.vehiculo_modelo || null,
-          anio: form.vehiculo_anio ? Number(form.vehiculo_anio) : null
+          anio: form.vehiculo_anio ? Number(form.vehiculo_anio) : null,
+          tipo_vehiculo: form.vehiculo_tipo || null
         })
       }),
       fetch(`/api/asegurados/${caso.asegurado_id}`, {
