@@ -9,6 +9,7 @@ interface FacturaExport {
   monto_total: number;
   estado: string;
   fecha_emision: string;
+  fecha_vencimiento: string | null;
   caso: {
     numero_siniestro: string;
     vehiculo: { dominio: string; marca: string | null; modelo: string | null; anio: number | null } | null;
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
       .from("facturas")
       .select(
         `
-        id, numero_factura, monto_total, estado, fecha_emision,
+        id, numero_factura, monto_total, estado, fecha_emision, fecha_vencimiento,
         caso:casos(numero_siniestro, vehiculo:vehiculos(dominio, marca, modelo, anio)),
         movimientos_caso(concepto:conceptos_movimiento(nombre)),
         cobros(monto, fecha, medio_pago, anulado),
@@ -83,6 +84,7 @@ export async function GET(request: NextRequest) {
       vehiculo,
       servicios,
       fecha_emision: f.fecha_emision,
+      fecha_vencimiento: f.fecha_vencimiento ?? "",
       total: f.monto_total,
       cobrado,
       notas_credito: acreditadoPorNotas,
@@ -102,6 +104,7 @@ export async function GET(request: NextRequest) {
       { key: "vehiculo", label: "Marca/Modelo/Año", ancho: 32 },
       { key: "servicios", label: "Servicio(s)", ancho: 32 },
       { key: "fecha_emision", label: "Fecha Emisión", tipo: "fecha" },
+      { key: "fecha_vencimiento", label: "Fecha de Vencimiento", tipo: "fecha", ancho: 20 },
       { key: "total", label: "Total", tipo: "moneda" },
       { key: "cobrado", label: "Cobrado", tipo: "moneda" },
       { key: "notas_credito", label: "Notas de Crédito", tipo: "moneda" },

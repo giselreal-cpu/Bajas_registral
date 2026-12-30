@@ -6,6 +6,7 @@ interface FacturaSeleccion {
   id: string;
   numero_factura: number;
   monto_total: number;
+  fecha_vencimiento: string | null;
   caso: {
     valor_infoauto: number | null;
     tipo_baja: { nombre: string } | null;
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
         .from("facturas")
         .select(
           `
-      id, numero_factura, monto_total,
+      id, numero_factura, monto_total, fecha_vencimiento,
       caso:casos(valor_infoauto, tipo_baja:tipos_baja(nombre), vehiculo:vehiculos(dominio, marca, modelo, anio)),
       cobros(monto, anulado),
       notas_credito(monto, anulado)
@@ -83,6 +84,7 @@ export async function GET(request: NextRequest) {
         .join(" "),
       valor_infoauto: valorInfoauto ?? "",
       porcentaje,
+      fecha_vencimiento: f.fecha_vencimiento ?? "",
       // Lo cobrado de más es saldo a favor del cliente: no es saldo de la factura.
       saldo: Math.max(Number(f.monto_total) - cobrado, 0)
     };
@@ -96,7 +98,8 @@ export async function GET(request: NextRequest) {
       { key: "vehiculo", label: "Marca/Modelo/Año", ancho: 34 },
       { key: "valor_infoauto", label: "Valor InfoAuto", tipo: "moneda" },
       { key: "porcentaje", label: "% sobre Valor InfoAuto", tipo: "porcentaje", ancho: 18 },
-      { key: "saldo", label: "Saldo a Cobrar", tipo: "moneda" }
+      { key: "saldo", label: "Saldo a Cobrar", tipo: "moneda" },
+      { key: "fecha_vencimiento", label: "Fecha de Vencimiento", tipo: "fecha", ancho: 20 }
     ],
     filas
   );
