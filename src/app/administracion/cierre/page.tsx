@@ -273,7 +273,8 @@ export default async function CierreMensualPage({ searchParams }: { searchParams
           <p className="text-sm text-slate-500">
             Resultado por <b>devengado</b> (neto de IVA, por fecha del comprobante) y liquidez por <b>caja</b> (por
             fecha en que la plata entra o sale). Un cobro de un mes anterior mueve la caja de este mes pero nunca su
-            resultado.
+            resultado. Un caso entra en el mes en que quedan la documentación enviada a la compañía y la factura al
+            desarmadero (desde diciembre 2026), o al cerrarse si eso pasa antes.
           </p>
         </div>
         <div className="flex items-center gap-3">

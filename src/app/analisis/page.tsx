@@ -289,8 +289,8 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Sea
       <section className="card p-4">
         <h2 className="font-heading font-semibold text-slate-800 mb-1">Rentabilidad — evolución de 12 meses</h2>
         <p className="text-xs text-slate-400 mb-3">
-          Devengado por mes de cierre del caso, hasta {nombreMes(mes)}. El detalle contable de cada mes está en
-          Cierre mensual.
+          Devengado por el mes en que cada caso entra en el resultado (documentación enviada y factura al
+          desarmadero, o cierre), hasta {nombreMes(mes)}. El detalle contable de cada mes está en Cierre mensual.
         </p>
         <ComparativoGraficos
           puntos={comparativo.map((c) => ({ mes: c.mes, ganancia: c.ganancia, roi: c.roi, saldo: c.saldo_cajas_total }))}
