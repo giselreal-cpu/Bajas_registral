@@ -19,6 +19,8 @@ export async function GET(request: NextRequest) {
     aseguradora_id: searchParams.get("aseguradora_id") ?? undefined,
     desde: searchParams.get("desde") ?? undefined,
     hasta: searchParams.get("hasta") ?? undefined,
+    mov_desde: searchParams.get("mov_desde") ?? undefined,
+    mov_hasta: searchParams.get("mov_hasta") ?? undefined,
     orden: searchParams.get("orden") ?? undefined
   };
 

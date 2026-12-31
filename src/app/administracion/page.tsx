@@ -20,6 +20,8 @@ interface SearchParams {
   aseguradora_id?: string;
   desde?: string;
   hasta?: string;
+  mov_desde?: string;
+  mov_hasta?: string;
   orden?: string;
 }
 
@@ -80,8 +82,9 @@ export default async function AdministracionPage({
     .eq("pagado", true)
     .eq("anulado", false)
     .not("caja_id", "is", null);
-  if (searchParams.desde) queryLiquidez = queryLiquidez.gte("fecha", searchParams.desde);
-  if (searchParams.hasta) queryLiquidez = queryLiquidez.lte("fecha", searchParams.hasta);
+  // Por fecha de pago, igual que el Libro.
+  if (searchParams.desde) queryLiquidez = queryLiquidez.gte("fecha_pago", searchParams.desde);
+  if (searchParams.hasta) queryLiquidez = queryLiquidez.lte("fecha_pago", searchParams.hasta);
   let queryCobrosLiquidez = supabase
     .from("cobros")
     .select("caja_id, monto")
@@ -311,11 +314,11 @@ export default async function AdministracionPage({
         <input type="hidden" name="reporte" value={reporte} />
         {searchParams.orden && <input type="hidden" name="orden" value={searchParams.orden} />}
         <div className="sm:flex-1 sm:min-w-[130px]">
-          <label className="label">Desde</label>
+          <label className="label">Pago / cobro desde</label>
           <input type="date" name="desde" defaultValue={searchParams.desde ?? ""} className="input" />
         </div>
         <div className="sm:flex-1 sm:min-w-[130px]">
-          <label className="label">Hasta</label>
+          <label className="label">Pago / cobro hasta</label>
           <input type="date" name="hasta" defaultValue={searchParams.hasta ?? ""} className="input" />
         </div>
         <div className="sm:flex-1 sm:min-w-[160px]">
@@ -331,6 +334,14 @@ export default async function AdministracionPage({
         </div>
         {reporte === "libro" && (
           <>
+            <div className="sm:flex-1 sm:min-w-[130px]">
+              <label className="label">Fecha del movimiento desde</label>
+              <input type="date" name="mov_desde" defaultValue={searchParams.mov_desde ?? ""} className="input" />
+            </div>
+            <div className="sm:flex-1 sm:min-w-[130px]">
+              <label className="label">Fecha del movimiento hasta</label>
+              <input type="date" name="mov_hasta" defaultValue={searchParams.mov_hasta ?? ""} className="input" />
+            </div>
             <div className="sm:flex-1 sm:min-w-[160px]">
               <label className="label">Cuenta contable</label>
               <select
@@ -459,16 +470,16 @@ export default async function AdministracionPage({
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">
+                  <th className="px-4 py-2 font-medium whitespace-nowrap">Fecha mov.</th>
+                  <th className="px-4 py-2 font-medium whitespace-nowrap">
                     <a
                       href={qs({ orden: searchParams.orden === "desc" ? undefined : "desc" })}
                       className="hover:text-brand-700"
-                      title="Cambiar el orden por fecha"
+                      title="Cambiar el orden (por fecha de pago o cobro)"
                     >
-                      Fecha {searchParams.orden === "desc" ? "↓" : "↑"}
+                      Fecha de pago {searchParams.orden === "desc" ? "↓" : "↑"}
                     </a>
                   </th>
-                  <th className="px-4 py-2 font-medium whitespace-nowrap">Fecha de pago</th>
                   <th className="px-4 py-2 font-medium whitespace-nowrap">Fecha de cobro</th>
                   <th className="px-4 py-2 font-medium">Caso</th>
                   <th className="px-4 py-2 font-medium">Descripción</th>

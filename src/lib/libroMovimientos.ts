@@ -11,8 +11,13 @@ export interface LibroFiltros {
   caja_id?: string;
   cuenta_contable_id?: string;
   aseguradora_id?: string;
+  // Fecha en que se PAGÓ o COBRÓ (es un libro de caja: el filtro principal).
   desde?: string;
   hasta?: string;
+  // Fecha del movimiento, como filtro aparte. Solo en los egresos de un caso
+  // puede ser distinta de la de pago.
+  mov_desde?: string;
+  mov_hasta?: string;
   // "desc" = del más nuevo al más antiguo; cualquier otro valor = cronológico.
   orden?: string;
 }
@@ -81,14 +86,16 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     .eq("pagado", true)
     .eq("anulado", false)
     .or("caja_id.not.is.null,cuenta_contable_id.not.is.null")
-    .order("fecha", { ascending: true })
+    .order("fecha_pago", { ascending: true })
     .order("created_at", { ascending: true });
 
   if (filtros.caja_id) query = query.eq("caja_id", filtros.caja_id);
   if (filtros.cuenta_contable_id) query = query.eq("cuenta_contable_id", filtros.cuenta_contable_id);
   if (filtros.aseguradora_id) query = query.eq("caso.aseguradora_id", filtros.aseguradora_id);
-  if (filtros.desde) query = query.gte("fecha", filtros.desde);
-  if (filtros.hasta) query = query.lte("fecha", filtros.hasta);
+  if (filtros.desde) query = query.gte("fecha_pago", filtros.desde);
+  if (filtros.hasta) query = query.lte("fecha_pago", filtros.hasta);
+  if (filtros.mov_desde) query = query.gte("fecha", filtros.mov_desde);
+  if (filtros.mov_hasta) query = query.lte("fecha", filtros.mov_hasta);
 
   const { data: movimientosRaw } = await todasLasFilas(query);
   const movimientos = ((movimientosRaw ?? []) as unknown as MovimientoAdmin[]).filter(
@@ -111,6 +118,9 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     queryCobros = queryCobros.eq("factura.caso.aseguradora_id", filtros.aseguradora_id);
   if (filtros.desde) queryCobros = queryCobros.gte("fecha", filtros.desde);
   if (filtros.hasta) queryCobros = queryCobros.lte("fecha", filtros.hasta);
+  // En estos el movimiento ya es el pago o cobro: las dos fechas son la misma.
+  if (filtros.mov_desde) queryCobros = queryCobros.gte("fecha", filtros.mov_desde);
+  if (filtros.mov_hasta) queryCobros = queryCobros.lte("fecha", filtros.mov_hasta);
 
   const { data: cobrosRaw } = await todasLasFilas(queryCobros);
   const cobros = (cobrosRaw ?? []) as unknown as CobroAdmin[];
@@ -147,6 +157,9 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     queryAnticipos = queryAnticipos.eq("tipo_receptor", "compania").eq("receptor_id", filtros.aseguradora_id);
   if (filtros.desde) queryAnticipos = queryAnticipos.gte("fecha", filtros.desde);
   if (filtros.hasta) queryAnticipos = queryAnticipos.lte("fecha", filtros.hasta);
+  // En estos el movimiento ya es el pago o cobro: las dos fechas son la misma.
+  if (filtros.mov_desde) queryAnticipos = queryAnticipos.gte("fecha", filtros.mov_desde);
+  if (filtros.mov_hasta) queryAnticipos = queryAnticipos.lte("fecha", filtros.mov_hasta);
 
   const { data: anticiposRaw } = await todasLasFilas(queryAnticipos);
   const anticipos = (anticiposRaw ?? []) as unknown as AnticipoAdmin[];
@@ -178,6 +191,9 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
     queryGenerales = queryGenerales.eq("cuenta_contable_id", filtros.cuenta_contable_id);
   if (filtros.desde) queryGenerales = queryGenerales.gte("fecha", filtros.desde);
   if (filtros.hasta) queryGenerales = queryGenerales.lte("fecha", filtros.hasta);
+  // En estos el movimiento ya es el pago o cobro: las dos fechas son la misma.
+  if (filtros.mov_desde) queryGenerales = queryGenerales.gte("fecha", filtros.mov_desde);
+  if (filtros.mov_hasta) queryGenerales = queryGenerales.lte("fecha", filtros.mov_hasta);
   const { data: generalesRaw } = await todasLasFilas(queryGenerales);
   const generales = (generalesRaw ?? []) as unknown as MovimientoGeneral[];
 
@@ -206,6 +222,8 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
       .order("created_at", { ascending: true });
     if (filtros.desde) queryTransferencias = queryTransferencias.gte("fecha", filtros.desde);
     if (filtros.hasta) queryTransferencias = queryTransferencias.lte("fecha", filtros.hasta);
+    if (filtros.mov_desde) queryTransferencias = queryTransferencias.gte("fecha", filtros.mov_desde);
+    if (filtros.mov_hasta) queryTransferencias = queryTransferencias.lte("fecha", filtros.mov_hasta);
     const { data: transferenciasRaw } = await todasLasFilas(queryTransferencias);
     transferencias = (transferenciasRaw ?? []) as unknown as TransferenciaLibro[];
   }
@@ -307,7 +325,8 @@ export async function obtenerFilasLibro(filtros: LibroFiltros) {
       }));
 
   const filasUnificadas = [...filasCaso, ...filasCobros, ...filasAnticipos, ...filasGenerales, ...filasTransferencias].sort(
-    (a, b) => a.fecha.localeCompare(b.fecha)
+    // Orden de caja: por fecha de pago o cobro (la del movimiento desempata).
+    (a, b) => (a.fechaPago ?? a.fecha).localeCompare(b.fechaPago ?? b.fecha) || a.fecha.localeCompare(b.fecha)
   );
 
   let saldo = 0;
