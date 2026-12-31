@@ -2,38 +2,45 @@
 -- 0081 — Cuándo entra un caso en el resultado del mes
 -- ==========================================================
 -- Hasta ahora un caso contaba en el Cierre mensual recién el mes en que se
--- cerraba. Con la documentación enviada a la compañía y la factura al
--- desarmadero generada, el trámite ya está hecho: desde diciembre 2026 entra en
--- ese mes (ingresos y costos juntos), aunque el caso se cierre después.
+-- cerraba. Desde diciembre 2026 entra en el mes en que se envía la
+-- documentación a la compañía, si ya tiene la factura al desarmadero y los
+-- honorarios del gestor, aunque se cierre después.
 -- Solo cambia la vista; no se modifica ningún dato. Para volver atrás, ejecutar
 -- de nuevo la vista v_comprobantes de la migración 0070.
 
 create or replace view v_comprobantes with (security_invoker = true) as
 with hitos as (
-  -- Día en que el trámite quedó prácticamente completo: documentación enviada
-  -- a la compañía Y factura al desarmadero generada (la última de las dos).
+  -- Los tres pasos que dejan el trámite hecho: documentación enviada a la
+  -- compañía, factura al desarmadero generada y, si el caso tiene gestor, sus
+  -- honorarios cargados.
   select
     c.id as caso_id,
     c.fecha_cierre,
     c.anulado,
+    c.gestor_id,
     (select min(coalesce(b.fecha_fin, b.fecha_inicio))
        from bitacora b
       where b.caso_id = c.id and b.completado and b.tipo_evento = 'Envío de documentación Cía') as fecha_docs,
     (select min(f.fecha_emision)
        from facturas f
-      where f.caso_id = c.id and f.tipo_receptor = 'desarmadero') as fecha_factura
+      where f.caso_id = c.id and f.tipo_receptor = 'desarmadero') as fecha_factura,
+    (select min(m.fecha)
+       from movimientos_caso m
+       join conceptos_movimiento cm on cm.id = m.concepto_id
+      where m.caso_id = c.id and m.aprobado and not m.anulado and cm.nombre = 'Honorarios por Gestoría') as fecha_gestoria
   from casos c
 ),
 devengo_caso as (
-  -- En qué fecha entra el caso en el resultado. La regla nueva rige desde el
-  -- 01/12/2026: lo cerrado antes no se mueve, y lo que ya estaba completo sin
-  -- cerrar entra en diciembre (cada caso se cuenta una sola vez).
+  -- En qué fecha entra el caso en el resultado. Solo se adelanta al cierre si la
+  -- documentación se envió desde el 01/12/2026: lo anterior no se arrastra, se
+  -- sigue contando al cerrarse. Cada caso se cuenta una sola vez.
   select
     caso_id,
     case
-      when anulado or fecha_docs is null or fecha_factura is null then fecha_cierre
+      when anulado or fecha_docs is null or fecha_docs < date '2026-12-01' then fecha_cierre
+      when fecha_factura is null or (gestor_id is not null and fecha_gestoria is null) then fecha_cierre
       when fecha_cierre < date '2026-12-01' then fecha_cierre
-      else least(fecha_cierre, greatest(fecha_docs, fecha_factura, date '2026-12-01'))
+      else least(fecha_cierre, greatest(fecha_docs, fecha_factura, coalesce(fecha_gestoria, fecha_docs)))
     end as fecha
   from hitos
 )
